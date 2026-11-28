@@ -96,6 +96,8 @@ const factorResearch = computed(() => data.value.factor_research || {})
 const qualityGate = computed(() => data.value.quality_gate)
 const riskElements = computed(() => data.value.risk_elements)
 const walkforward = computed(() => data.value.walkforward || null)
+const sampleNote = computed(() => data.value.data_sample || null)
+const showSample = ref(false)  // 样本说明默认收起（内容较多）
 
 const navChartEl = ref(null)
 const ddChartEl = ref(null)
@@ -300,10 +302,51 @@ onMounted(() => {
       <div class="spec-item"><span class="spec-k">标的池</span><span class="spec-v">{{ meta.universe }}</span></div>
       <div class="spec-item"><span class="spec-k">{{ meta.pool ? '样本池' : '标的数' }}</span><span class="spec-v tabular">{{ meta.pool ? meta.pool.join(' · ') : (meta.n_stocks + ' 只') }}</span></div>
       <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ Number(meta.capital).toLocaleString() }}</span></div>
-      <div class="spec-item"><span class="spec-k">佣金</span><span class="spec-v tabular">万2.5/双边/最低¥5</span></div>
-      <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万5/卖出</span></div>
-      <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万2/含冲击</span></div>
-      <div class="spec-item"><span class="spec-k">杠杆/做空</span><span class="spec-v">禁用 / 禁用</span></div>
+      <div class="spec-item"><span class="spec-k">佣金</span><span class="spec-v tabular">万{{ (meta.cost_model?.commission_rate * 10000).toFixed(1) }}/双边/最低¥{{ meta.cost_model?.commission_min }}</span></div>
+      <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万{{ (meta.cost_model?.stamp_tax_rate * 10000).toFixed(0) }}/卖出</span></div>
+      <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万{{ (meta.cost_model?.slippage_rate * 10000).toFixed(0) }}/含冲击</span></div>
+      <div class="spec-item"><span class="spec-k">杠杆/做空</span><span class="spec-v">{{ meta.no_leverage ? '禁用' : '允许' }} / {{ meta.no_short ? '禁用' : '允许' }}</span></div>
+    </section>
+
+    <!-- 研究数据样本说明 -->
+    <section v-if="sampleNote" class="panel">
+      <div class="panel-head sample-head">
+        <h2>研究数据样本说明</h2>
+        <button class="doc-toggle" @click="showSample = !showSample">{{ showSample ? '收起 ▲' : '展开详情 ▼' }}</button>
+      </div>
+      <div class="sample-brief">
+        <span class="tabular">候选 {{ sampleNote.universe.candidate_count }} 只 → 清洗后 {{ sampleNote.universe.cleaned_count }} 只 → 本次选中 <b class="accent-val">{{ sampleNote.universe.selected_count }} 只</b></span>
+        <span class="tabular">{{ sampleNote.period.selected_start }} → {{ sampleNote.period.selected_end }}</span>
+        <span class="tabular">前复权 {{ sampleNote.data_source.em_qfq_count }} / 未复权 {{ sampleNote.data_source.sina_unadjusted_count }} / 失败 {{ sampleNote.data_source.failed_count }}</span>
+      </div>
+      <div v-if="showSample" class="sample-body">
+        <div class="sample-grid">
+          <div>
+            <div class="doc-subhead">标的池与清洗 / UNIVERSE</div>
+            <div class="sample-line"><span>市场</span><b>{{ sampleNote.universe.market }}</b></div>
+            <div v-for="(r, i) in sampleNote.universe.clean_rules" :key="i" class="sample-rule">· {{ r }}</div>
+            <div class="doc-subhead" style="margin-top:16px">数据区间 / PERIOD</div>
+            <div class="sample-line"><span>区间</span><b class="tabular">{{ sampleNote.period.config_start }} → {{ sampleNote.period.config_end }}</b></div>
+            <div class="sample-line"><span>频率</span><b>{{ sampleNote.period.frequency === 'daily' ? '日频' : sampleNote.period.frequency }}</b></div>
+            <div class="sample-line"><span>滚动</span><b>{{ sampleNote.period.rolling.train_years }}年训练 + {{ sampleNote.period.rolling.test_years }}年样本外，步进{{ sampleNote.period.rolling.step_years }}年</b></div>
+          </div>
+          <div>
+            <div class="doc-subhead">数据源分布 / SOURCES</div>
+            <div class="sample-line"><span>东财前复权</span><b class="tabular">{{ sampleNote.data_source.em_qfq_count }} 只</b></div>
+            <div class="sample-line"><span>新浪未复权</span><b class="tabular">{{ sampleNote.data_source.sina_unadjusted_count }} 只</b></div>
+            <div class="sample-line"><span>拉取失败</span><b class="tabular">{{ sampleNote.data_source.failed_count }} 只</b></div>
+            <div class="doc-note" style="margin-top:8px">{{ sampleNote.data_source.adjust_note }}</div>
+            <div class="doc-subhead" style="margin-top:16px">成本口径 / COST</div>
+            <div class="sample-line"><span>佣金</span><b>{{ sampleNote.cost_assumption.commission }}</b></div>
+            <div class="sample-line"><span>印花税</span><b>{{ sampleNote.cost_assumption.stamp_tax }}</b></div>
+            <div class="sample-line"><span>滑点</span><b>{{ sampleNote.cost_assumption.slippage }}</b></div>
+            <div class="sample-line"><span>杠杆 / 做空</span><b>{{ sampleNote.cost_assumption.leverage }} / {{ sampleNote.cost_assumption.short }}</b></div>
+          </div>
+        </div>
+        <div class="doc-subhead" style="margin-top:18px">局限与偏差 / CAVEATS</div>
+        <div v-for="(c, i) in sampleNote.caveats" :key="i" class="sample-caveat">⚑ {{ c }}</div>
+        <div class="sample-compliance">{{ sampleNote.compliance }}</div>
+      </div>
     </section>
 
     <!-- 质量门告警 -->

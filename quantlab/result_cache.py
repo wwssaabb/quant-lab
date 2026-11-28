@@ -17,10 +17,26 @@ PAYLOAD_DIR = CACHE_DIR / "payload"
 
 
 def data_fingerprint() -> str:
-    """口径参数 + 行情文件数量的指纹；任一变化即缓存失效。"""
+    """口径参数 + 行情文件数 + 关键代码内容的指纹；任一变化即缓存失效。
+
+    必须把代码纳入指纹：否则改了策略/样本说明/服务逻辑后，旧的 payload 缓存
+    仍会命中，导致用户看到的是旧代码的结果（曾发生过：加了 data_sample 字段但
+    缓存命中旧 payload，字段缺失）。
+    """
     params = (ROOT / "config" / "params.json").read_bytes()
     n_files = len(list((ROOT / "data_cache").glob("*.parquet")))
-    raw = params + f"|{n_files}".encode()
+    code_files = [
+        ROOT / "quantlab" / "walkforward.py",
+        ROOT / "quantlab" / "picker.py",
+        ROOT / "quantlab" / "data_sample.py",
+        ROOT / "quantlab" / "engine" / "costs.py",
+        ROOT / "scripts" / "serve_dashboard.py",
+    ]
+    code_hash = hashlib.sha256()
+    for p in code_files:
+        if p.exists():
+            code_hash.update(p.read_bytes())
+    raw = params + f"|{n_files}|".encode() + code_hash.digest()
     return hashlib.sha256(raw).hexdigest()[:16]
 
 

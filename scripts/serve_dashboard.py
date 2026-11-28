@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 from quantlab.walkforward import make_folds, walk_forward
 from quantlab.result_cache import FoldCache, PayloadCache, data_fingerprint, CACHE_DIR
 from quantlab.picker import pick_all
+from quantlab.data_sample import build_sample_note
 from quantlab.engine.costs import load_params
 from quantlab.engine.metrics import compute_metrics
 from quantlab.strategies.cta import CTAStrategy
@@ -173,6 +174,11 @@ def api_recompute():
         },
         "strategies": result_strategies,
         "walkforward": wf,
+        "data_sample": build_sample_note(
+            selected_n=sub.shape[1],
+            selected_start=str(sub.index.min().date()),
+            selected_end=str(sub.index.max().date()),
+        ),
         "risk_elements": risk_elements,
         "quality_gate": gate,
     }
@@ -180,6 +186,11 @@ def api_recompute():
     app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s "
                     f"(fold hits={payload['meta']['fold_cache_hits']} misses={payload['meta']['fold_cache_misses']})")
     return jsonify(payload)
+
+
+@app.route("/api/sample")
+def api_sample():
+    return jsonify(build_sample_note())
 
 
 @app.route("/api/picks")
