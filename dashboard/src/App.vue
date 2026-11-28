@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, nextTick } from 'vue'
 import echarts from './echarts.js'
 import sampleData from './data.json'
 import universeData from './universe_data.json'
@@ -48,8 +48,9 @@ async function recompute() {
     const j = await r.json()
     if (!r.ok) throw new Error(j.error || '重算失败')
     livePayload.value = j
-    recomputeMsg.value = `已按 ${startYear.value}–${endYear.value} 重算：${j.walkforward.folds.length} 折滚动窗口，用时 ${j.meta.elapsed_sec}s`
-    setTimeout(() => { renderNav(); if (ddChart) renderDrawdown(); renderFactor(); renderWF() }, 0)
+    recomputeMsg.value = `已按 ${startYear.value}–${endYear.value} 重算：${j.walkforward.folds.length} 折滚动窗口，用时 ${j.meta.elapsed_sec}s${j.meta.cache_hit ? '（缓存命中）' : ''}`
+    await nextTick()  // 等 v-if 面板插入 DOM 后再初始化图表
+    renderNav(); if (ddChart) renderDrawdown(); renderFactor(); renderWF()
   } catch (e) {
     recomputeMsg.value = '重算失败：' + (e.message || '未知错误')
   } finally {
@@ -310,7 +311,7 @@ onMounted(() => {
     </section>
 
     <!-- 滚动窗口 walk-forward -->
-    <section v-if="walkforward" class="panel reveal d4">
+    <section v-if="walkforward" class="panel">
       <div class="panel-head"><h2>滚动窗口检验</h2><span class="panel-sub">WALK-FORWARD · 3Y TRAIN → 1Y OOS · ROLL 1Y</span></div>
       <div class="wf-method">{{ walkforward.method }}</div>
       <div class="wf-grid">

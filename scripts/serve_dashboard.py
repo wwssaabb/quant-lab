@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from quantlab.walkforward import make_folds, walk_forward
+from quantlab.result_cache import FoldCache, PayloadCache, data_fingerprint, CACHE_DIR
 from quantlab.engine.costs import load_params
 from quantlab.engine.metrics import compute_metrics
 from quantlab.strategies.cta import CTAStrategy
@@ -37,7 +38,7 @@ app = Flask(__name__, static_folder=str(DIST), static_url_path="")
 
 # 面板缓存：避免每次请求重载 4983 个 parquet（约20秒）
 _PANEL_CACHE: dict[str, object] = {}
-_WF_CACHE: dict[tuple, dict] = {}
+_PAYLOAD_CACHE = PayloadCache()
 
 
 def get_panel(scope: str):
@@ -75,11 +76,11 @@ def api_recompute():
     if end - start > 12:
         return jsonify({"error": "区间上限12年"}), 400
 
-    key = (start, end, scope)
-    if key in _WF_CACHE:
-        payload = _WF_CACHE[key]
-        payload["meta"]["cache_hit"] = True
-        return jsonify(payload)
+    # 第一层：整区间 payload 磁盘缓存（同区间秒回，重启服务仍命中）
+    cached = _PAYLOAD_CACHE.load(scope, start, end)
+    if cached is not None:
+        cached["meta"]["cache_hit"] = "payload"
+        return jsonify(cached)
 
     panel, sources = get_panel(scope)
     # 按整体区间切片
@@ -122,9 +123,12 @@ def api_recompute():
         })
 
     # --- 滚动窗口（3年训练+1年样本外）---
+    # 第二层：fold 级磁盘缓存，单折只依赖 test 年前3年训练窗，跨区间复用
+    fold_cache = FoldCache(scope)
+    wf_before = (fold_cache.hits, fold_cache.misses)
     years = list(range(start, end + 1))
     folds = make_folds(years, 3, 1, 1)
-    wf = walk_forward(sub, folds)
+    wf = walk_forward(sub, folds, fold_cache=fold_cache, cache_ns=scope)
     risk_elements.append({
         "name": "滚动窗口样本外",
         "verdict": "PASS" if len(wf["folds"]) >= 1 else "WARN",
@@ -161,7 +165,9 @@ def api_recompute():
             "cost_model": PARAMS["costs"],
             "capital": PARAMS["capital"]["initial"],
             "no_leverage": True, "no_short": True,
-            "cache_hit": False,
+            "cache_hit": "fold",  # 本次整区间未命中，但部分/全部折来自 fold 缓存
+            "fold_cache_hits": fold_cache.hits - wf_before[0],
+            "fold_cache_misses": fold_cache.misses - wf_before[1],
             "elapsed_sec": round(time.time() - t0, 1),
         },
         "strategies": result_strategies,
@@ -169,9 +175,29 @@ def api_recompute():
         "risk_elements": risk_elements,
         "quality_gate": gate,
     }
-    _WF_CACHE[key] = payload
-    app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s")
+    _PAYLOAD_CACHE.save(scope, start, end, payload)
+    app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s "
+                    f"(fold hits={payload['meta']['fold_cache_hits']} misses={payload['meta']['fold_cache_misses']})")
     return jsonify(payload)
+
+
+@app.route("/api/cache/stats")
+def api_cache_stats():
+    return jsonify({
+        "fingerprint": data_fingerprint(),
+        "payload": _PAYLOAD_CACHE.stats(),
+        "panel_loaded": list(_PANEL_CACHE.keys()),
+    })
+
+
+@app.route("/api/cache/clear", methods=["POST"])
+def api_cache_clear():
+    import shutil
+    if CACHE_DIR.exists():
+        shutil.rmtree(CACHE_DIR)
+    _PANEL_CACHE.clear()
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    return jsonify({"cleared": True})
 
 
 if __name__ == "__main__":

@@ -162,60 +162,59 @@ def _apply_position_cost(gross: pd.Series, pos: pd.Series, cm: CostModel) -> pd.
     return out
 
 
-def walk_forward(panel: pd.DataFrame, folds: list[dict]) -> dict:
-    """执行完整滚动窗口，返回各折明细 + 拼接的样本外净值曲线。"""
-    rets = panel.pct_change().clip(-0.11, 0.11)
-    eqw = rets.mean(axis=1).fillna(0.0)
-    price = (1 + eqw).cumprod() * 10
-    features = build_factor_features(rets)
-    idx = rets.index
+def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dict) -> dict | None:
+    """计算单折：训练窗定参/定方向 -> 样本外检验。
 
-    fold_records = []
+    返回的 oos 序列带日期，可序列化缓存。单折只依赖 train 三年 + test 一年，
+    与整体区间起点无关，因此可按 test 年份跨区间复用。
+    """
+    idx = rets.index
+    tr_mask = _year_mask(idx, fold["train"])
+    te_mask = _year_mask(idx, fold["test"])
+    if tr_mask.sum() < 60 or te_mask.sum() < 20:
+        return None
+    rec = {"train": fold["train"], "test": fold["test"], "oos": {}}
+
+    fs = choose_factor_signs(features, rets, tr_mask)
+    fr = factor_oos_returns(rets, features, fs["signs"], te_mask)
+    rec["factor"] = {
+        "params": "+".join([n for n, s in fs["signs"].items() if s != 0]) or "无显著因子(空仓)",
+        "is_sharpe": round(float(np.mean([abs(v) for v in fs["ics"].values()])), 3),
+        "oos_sharpe": round(_sharpe(fr), 3),
+        "oos_return": round(float((1 + fr).prod() - 1), 4),
+    }
+    rec["oos"]["factor"] = {"dates": [str(pd.Timestamp(d).date()) for d in idx[te_mask]],
+                             "returns": [round(float(v), 8) for v in fr.to_numpy()]}
+
+    ct = cta_param_select_and_oos(price, tr_mask, te_mask)
+    rec["cta"] = {
+        "params": ct["params"], "is_sharpe": round(ct["is_sharpe"], 3),
+        "oos_sharpe": round(_sharpe(ct["oos_returns"]), 3),
+        "oos_return": round(float((1 + ct["oos_returns"]).prod() - 1), 4),
+    }
+    rec["oos"]["cta"] = {"dates": [str(pd.Timestamp(d).date()) for d in idx[te_mask]],
+                          "returns": [round(float(v), 8) for v in ct["oos_returns"].to_numpy()]}
+
+    mr = mr_param_select_and_oos(price, tr_mask, te_mask)
+    rec["meanrev"] = {
+        "params": mr["params"], "is_sharpe": round(mr["is_sharpe"], 3),
+        "oos_sharpe": round(_sharpe(mr["oos_returns"]), 3),
+        "oos_return": round(float((1 + mr["oos_returns"]).prod() - 1), 4),
+    }
+    rec["oos"]["meanrev"] = {"dates": [str(pd.Timestamp(d).date()) for d in idx[te_mask]],
+                              "returns": [round(float(v), 8) for v in mr["oos_returns"].to_numpy()]}
+    return rec
+
+
+def assemble_walk_forward(fold_records: list[dict]) -> dict:
+    """把（可来自缓存的）各折结果拼接成最终 walkforward 契约。"""
     oos_curves = {"factor": [], "cta": [], "meanrev": []}
     oos_dates = {"factor": [], "cta": [], "meanrev": []}
-
-    for fold in folds:
-        tr_mask = _year_mask(idx, fold["train"])
-        te_mask = _year_mask(idx, fold["test"])
-        if tr_mask.sum() < 60 or te_mask.sum() < 20:
-            continue
-        rec = {"train": fold["train"], "test": fold["test"]}
-
-        # 多因子：训练定方向 -> 样本外选股
-        fs = choose_factor_signs(features, rets, tr_mask)
-        fr = factor_oos_returns(rets, features, fs["signs"], te_mask)
-        rec["factor"] = {
-            "params": "+".join([n for n, s in fs["signs"].items() if s != 0]) or "无显著因子(空仓)",
-            "is_sharpe": round(float(np.mean([abs(v) for v in fs["ics"].values()])), 3),  # 训练窗因子显著性
-            "oos_sharpe": round(_sharpe(fr), 3),
-            "oos_return": round(float((1 + fr).prod() - 1), 4),
-        }
-        oos_curves["factor"].append(fr.to_numpy())
-        oos_dates["factor"].extend(idx[te_mask])
-
-        # CTA：训练选参 -> 样本外
-        ct = cta_param_select_and_oos(price, tr_mask, te_mask)
-        rec["cta"] = {
-            "params": ct["params"], "is_sharpe": round(ct["is_sharpe"], 3),
-            "oos_sharpe": round(_sharpe(ct["oos_returns"]), 3),
-            "oos_return": round(float((1 + ct["oos_returns"]).prod() - 1), 4),
-        }
-        oos_curves["cta"].append(ct["oos_returns"].to_numpy())
-        oos_dates["cta"].extend(idx[te_mask])
-
-        # 均值回归：训练选参 -> 样本外
-        mr = mr_param_select_and_oos(price, tr_mask, te_mask)
-        rec["meanrev"] = {
-            "params": mr["params"], "is_sharpe": round(mr["is_sharpe"], 3),
-            "oos_sharpe": round(_sharpe(mr["oos_returns"]), 3),
-            "oos_return": round(float((1 + mr["oos_returns"]).prod() - 1), 4),
-        }
-        oos_curves["meanrev"].append(mr["oos_returns"].to_numpy())
-        oos_dates["meanrev"].extend(idx[te_mask])
-
-        fold_records.append(rec)
-
-    # 拼接样本外曲线
+    for rec in fold_records:
+        for name in oos_curves:
+            oos = rec["oos"][name]
+            oos_curves[name].append(np.asarray(oos["returns"]))
+            oos_dates[name].extend(oos["dates"])
     stitched = {}
     for name in oos_curves:
         if oos_curves[name]:
@@ -231,5 +230,30 @@ def walk_forward(panel: pd.DataFrame, folds: list[dict]) -> dict:
                         if isinstance(v, (int, float, np.floating))},
             "n_folds": len(oos_curves[name]),
         }
-    return {"folds": fold_records, "stitched_oos": stitched,
+    clean_folds = [{k: v for k, v in rec.items() if k != "oos"} for rec in fold_records]
+    return {"folds": clean_folds, "stitched_oos": stitched,
             "method": "3年训练窗选参/定因子方向 → 1年样本外检验，逐年滚动；样本外收益拼接成真实OOS曲线"}
+
+
+def walk_forward(panel: pd.DataFrame, folds: list[dict], fold_cache=None, cache_ns: str = "") -> dict:
+    """执行完整滚动窗口。
+
+    fold_cache: 可选的可序列化缓存（dict），key = f"{cache_ns}:{test_year}"。
+                命中则跳过计算 —— 因为单折只依赖 test 年前3年训练窗，跨区间可复用。
+    """
+    rets = panel.pct_change().clip(-0.11, 0.11)
+    eqw = rets.mean(axis=1).fillna(0.0)
+    price = (1 + eqw).cumprod() * 10
+    features = build_factor_features(rets)
+
+    records = []
+    for fold in folds:
+        key = f"{cache_ns}:{fold['test'][0]}"
+        rec = fold_cache.get(key) if fold_cache is not None else None
+        if rec is None:
+            rec = compute_fold(rets, price, features, fold)
+            if rec is not None and fold_cache is not None:
+                fold_cache[key] = rec
+        if rec is not None:
+            records.append(rec)
+    return assemble_walk_forward(records)
