@@ -26,6 +26,16 @@ def normalize_columns(raw: pd.DataFrame, symbol: str, source: str = "SINA") -> p
     return df[keep].sort_values("date").reset_index(drop=True)
 
 
+def normalize_em_columns(raw: pd.DataFrame, symbol: str, source: str = "EM_QFQ") -> pd.DataFrame:
+    """东财接口返回中文列名，映射到标准 schema。"""
+    mapping = {
+        "日期": "date", "开盘": "open", "收盘": "close",
+        "最高": "high", "最低": "low", "成交量": "volume",
+    }
+    df = raw.rename(columns=mapping).copy()
+    return normalize_columns(df, symbol, source)
+
+
 class DataLoader:
     def __init__(self, cache_dir: str | Path | None = None):
         self.cache_dir = Path(cache_dir) if cache_dir else Path(__file__).resolve().parents[2] / "data_cache"
@@ -47,57 +57,44 @@ class DataLoader:
             return None
 
     def fetch(self, symbol: str, start: str, end: str, adjust: str = "qfq") -> pd.DataFrame:
-        """多源取数：缓存优先，新浪 -> 东财，失败返回合成桩。"""
+        """多源取数：缓存优先。
+
+        adjust=qfq 时优先东财（接口原生支持前复权），新浪作为降级
+        （新浪接口拿不到复权因子，只能提供未复权数据，source 明确标记）。
+        全部失败返回合成桩（SYNTHETIC，禁用于真实结论）。
+        """
         cached = self.load_cache(symbol)
         if cached is not None and len(cached) > 0:
             return cached
 
         import akshare as ak
         pure = symbol[-6:] if len(symbol) > 6 else symbol
-        errors = []
-        # 新浪源
+        # 需要复权时，东财优先（唯一可靠的前复权来源）
+        if adjust == "qfq":
+            import time
+            for attempt in range(3):
+                try:
+                    raw = ak.stock_zh_a_hist_em(
+                        symbol=pure, period="daily", start_date=start, end_date=end, adjust="qfq")
+                    if raw is not None and len(raw) > 0:
+                        df = normalize_em_columns(raw, pure, "EM_QFQ")
+                        self.save_cache(df, pure)
+                        return df
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(2 * (attempt + 1))  # 退避重试，避免触发限流
+        # 新浪源（未复权，明确标记）
         sina_sym = ("sh" if pure.startswith("6") else "sz") + pure
         try:
             raw = ak.stock_zh_a_hist_sina(symbol=sina_sym, start_date=start, end_date=end)
             if raw is not None and len(raw) > 0:
-                df = normalize_columns(raw, pure, "SINA")
-                if adjust == "qfq":
-                    df = self._apply_qfq(df, pure, start, end)
+                df = normalize_columns(raw, pure, "SINA_UNADJUSTED")
                 self.save_cache(df, pure)
                 return df
-        except Exception as e:
-            errors.append(f"SINA:{type(e).__name__}")
-        # 东财源（备援）
-        try:
-            raw = ak.stock_zh_a_hist_em(symbol=pure, period="daily", start_date=start, end_date=end, adjust=adjust)
-            if raw is not None and len(raw) > 0:
-                df = normalize_columns(raw, pure, "EM")
-                self.save_cache(df, pure)
-                return df
-        except Exception as e:
-            errors.append(f"EM:{type(e).__name__}")
-        # 降级：合成桩（明确标记，禁用于真实结论）
-        df = self.synthetic(pure, n=250, start=start)
-        return df
-
-    def _apply_qfq(self, df: pd.DataFrame, symbol: str, start: str, end: str) -> pd.DataFrame:
-        """新浪源用前复权因子表做复权；取不到因子则原样返回并登记。"""
-        try:
-            import akshare as ak
-            factor = ak.stock_zh_a_daily(symbol=("sh" if symbol.startswith("6") else "sz") + symbol, adjust="factor")
-            factor["date"] = pd.to_datetime(factor["date"])
-            m = df.merge(factor[["date", "factor"]], on="date", how="left")
-            if m["factor"].notna().any():
-                f = m["factor"].ffill().bfill().fillna(1.0)
-                for c in ["open", "high", "low", "close"]:
-                    m[c] = m[c] * f
-                m["source"] = "SINA_QFQ"
-                return m[[c for c in _STD_COLS if c in m.columns]]
         except Exception:
             pass
-        df = df.copy()
-        df["source"] = "SINA_UNadjusted"
-        return df
+        # 降级：合成桩（明确标记，禁用于真实结论）
+        return self.synthetic(pure, n=250, start=start)
 
     def synthetic(self, symbol: str, n: int = 250, start: str = "2018-01-01") -> pd.DataFrame:
         """合成行情桩：几何随机游走 + 固定种子，source 恒为 SYNTHETIC。"""

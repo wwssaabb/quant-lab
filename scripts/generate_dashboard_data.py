@@ -30,19 +30,31 @@ PARAMS = load_params()
 SAMPLE_POOL = ["000001", "600000", "000651", "600519", "000858"]
 
 
-def fetch_pool(pool: list[str]) -> tuple[pd.DataFrame, str]:
+def fetch_pool(pool: list[str]) -> tuple[pd.DataFrame, str, str, list[str]]:
+    """返回 (收盘价面板, 数据质量, 复权状态, 每只股票的source明细)。"""
     loader = DataLoader()
     frames = []
     sources = set()
+    source_by_symbol = []
     for sym in pool:
-        df = loader.fetch(sym, PARAMS["backtest"]["start"], PARAMS["backtest"]["end"])
+        df = loader.fetch(sym, PARAMS["backtest"]["start"], PARAMS["backtest"]["end"], adjust="qfq")
         df = df.set_index("date")
         frames.append(df["close"].rename(sym))
+        src = "/".join(sorted(df["source"].unique().tolist()))
+        source_by_symbol.append(f"{sym}:{src}")
         sources.update(df["source"].unique().tolist())
     panel = pd.concat(frames, axis=1).sort_index()
-    # 统一数据质量判定：任一合成源则整批标记
+    # 质量判定：任一合成源则整批标记；复权状态全为 EM_QFQ 才算前复权
     quality = "SYNTHETIC" if "SYNTHETIC" in sources else "REAL"
-    return panel, quality
+    if "SYNTHETIC" in sources:
+        adjust_status = "SYNTHETIC"
+    elif sources.issubset({"EM_QFQ"}):
+        adjust_status = "QFQ"
+    elif any("UNADJUSTED" in s for s in sources):
+        adjust_status = "UNADJUSTED"
+    else:
+        adjust_status = "MIXED"
+    return panel, quality, adjust_status, source_by_symbol
 
 
 def build_strategy_curves(panel: pd.DataFrame) -> dict:
@@ -79,9 +91,9 @@ def build_strategy_curves(panel: pd.DataFrame) -> dict:
 
 
 def main():
-    quality = sys.argv[1] if len(sys.argv) > 1 else "auto"
-    panel, q = fetch_pool(SAMPLE_POOL)
-    print(f"data source quality: {q}, rows={len(panel)}, cols={len(panel.columns)}")
+    panel, q, adjust_status, source_detail = fetch_pool(SAMPLE_POOL)
+    print(f"data source quality: {q}, adjust: {adjust_status}, rows={len(panel)}, cols={len(panel.columns)}")
+    print("source detail:", ", ".join(source_detail))
     print(f"date range: {panel.index.min()} -> {panel.index.max()}")
 
     curves = build_strategy_curves(panel)
@@ -95,6 +107,8 @@ def main():
             "pool": SAMPLE_POOL,
             "pool_note": "样本池；全市场需扩大 SAMPLE_POOL 或使用缓存批量拉取",
             "data_quality": q,
+            "adjust_status": adjust_status,
+            "source_detail": source_detail,
             "date_start": str(panel.index.min().date()),
             "date_end": str(panel.index.max().date()),
             "cost_model": PARAMS["costs"],
@@ -134,11 +148,17 @@ def main():
             "verdict": "WARN" if m["max_drawdown"] < -0.2 else "PASS",
             "if_risk": f"样本内最大回撤 {m['max_drawdown']:.2%}；样本外未单独标注" if m["max_drawdown"] < -0.2 else "回撤在阈值内，仍需样本外确认",
         })
-    elements.append({
-        "name": "数据源口径",
-        "verdict": "WARN" if q == "SYNTHETIC" else "PASS",
-        "if_risk": "使用合成数据，结论不可用于实盘" if q == "SYNTHETIC" else "新浪源前复权，需核对复权因子完整性",
-    })
+    if q == "SYNTHETIC":
+        ds_verdict, ds_if_risk = "FAIL", "使用合成数据，结论不可用于实盘"
+    elif adjust_status == "QFQ":
+        ds_verdict, ds_if_risk = "PASS", "东财源前复权，已核对复权口径；仍需全市场样本容量验证"
+    elif adjust_status == "UNADJUSTED":
+        ds_verdict, ds_if_risk = "WARN", "未复权数据：分红送转会导致价格跳空，因子与收益读数存在偏差，结论需复权后复核"
+    elif adjust_status == "MIXED":
+        ds_verdict, ds_if_risk = "WARN", "混合复权口径：不同标的复权状态不一致，横向对比失真，需统一口径后重跑"
+    else:
+        ds_verdict, ds_if_risk = "WARN", "复权状态未知，需人工核验"
+    elements.append({"name": "数据源口径", "verdict": ds_verdict, "if_risk": ds_if_risk})
     gate = __import__("quantlab.risk.gate", fromlist=["QualityGate"]).QualityGate()
     els = [__import__("quantlab.risk.gate", fromlist=["Element"]).Element(**e) for e in elements]
     payload["quality_gate"] = gate.review(els)

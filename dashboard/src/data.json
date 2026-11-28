@@ -11,6 +11,14 @@
     ],
     "pool_note": "样本池；全市场需扩大 SAMPLE_POOL 或使用缓存批量拉取",
     "data_quality": "REAL",
+    "adjust_status": "UNADJUSTED",
+    "source_detail": [
+      "000001:SINA_UNADJUSTED",
+      "600000:SINA_UNADJUSTED",
+      "000651:SINA_UNADJUSTED",
+      "600519:SINA_UNADJUSTED",
+      "000858:SINA_UNADJUSTED"
+    ],
     "date_start": "2018-01-02",
     "date_end": "2025-12-31",
     "cost_model": {
@@ -23428,8 +23436,8 @@
     },
     {
       "name": "数据源口径",
-      "verdict": "PASS",
-      "if_risk": "新浪源前复权，需核对复权因子完整性"
+      "verdict": "WARN",
+      "if_risk": "未复权数据：分红送转会导致价格跳空，因子与收益读数存在偏差，结论需复权后复核"
     }
   ]
 }

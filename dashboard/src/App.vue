@@ -129,6 +129,8 @@ onMounted(() => {
         <span class="sep">|</span>
         <span>数据: <b :class="meta.data_quality === 'REAL' ? 'up' : 'warn'">{{ meta.data_quality }}</b></span>
         <span class="sep">|</span>
+        <span>复权: <b :class="meta.adjust_status === 'QFQ' ? 'up' : 'warn'">{{ meta.adjust_status }}</b></span>
+        <span class="sep">|</span>
         <span>{{ now }}</span>
       </div>
     </header>
