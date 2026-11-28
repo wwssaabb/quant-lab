@@ -45,3 +45,15 @@ class CostModel:
             "slippage": slip,
             "total": comm + tax + slip,
         }
+
+    def commission_ratio(self, turnover: float, capital: float) -> float:
+        """单边换手的佣金成本占资金比例，含最低5元折算。
+
+        turnover 为单边换手比例（1.0 = 全额换手），换手金额 = capital * turnover。
+        佣金 = max(金额 * commission_rate, commission_min)，再除以 capital 得比例。
+        资金量越小，最低佣金占比越高 —— 这让资金量成为回测中的真参数。
+        """
+        amount = float(capital) * float(turnover)
+        if amount <= 0 or capital <= 0:
+            return 0.0
+        return self.commission(amount) / float(capital)

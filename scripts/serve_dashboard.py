@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -36,7 +37,9 @@ from scripts.run_universe_backtest import (
 )
 
 PARAMS = load_params()
-DIST = ROOT / "dashboard" / "dist"
+# 部署到门户时可用环境变量覆盖静态目录；默认仍为项目内 dist
+DIST = Path(os.environ.get("QUANTLAB_DIST", str(ROOT / "dashboard" / "dist")))
+PORT = int(os.environ.get("QUANTLAB_PORT", "4180"))
 app = Flask(__name__, static_folder=str(DIST), static_url_path="")
 
 # 面板缓存：避免每次请求重载 4983 个 parquet（约20秒）
@@ -180,7 +183,7 @@ def api_recompute():
             "data_quality": "REAL",
             "adjust_status": "UNADJUSTED" if has_unadj else "QFQ",
             "cost_model": PARAMS["costs"],
-            "capital": PARAMS["capital"]["initial"],
+            "capital": params.capital,
             "no_leverage": True, "no_short": True,
             "strategy_params": params.to_dict(),
             "strategy_params_hash": phash,
@@ -264,5 +267,5 @@ def api_cache_clear():
 
 
 if __name__ == "__main__":
-    print(f"QuantLab 看板服务启动: http://127.0.0.1:4180  (静态目录 {DIST})")
-    app.run(host="127.0.0.1", port=4180, debug=False, threaded=True)
+    print(f"QuantLab 看板服务启动: http://127.0.0.1:{PORT}  (静态目录 {DIST})", flush=True)
+    app.run(host="127.0.0.1", port=PORT, debug=False, threaded=True)

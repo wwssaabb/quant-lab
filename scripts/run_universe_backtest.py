@@ -96,9 +96,11 @@ def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50,
             else:
                 changed = len(set(new_held) - set(held))
                 turnover = changed / len(held)
-            turnover_cost = turnover * (
-                cm.commission_rate + cm.slippage_rate +
-                cm.commission_rate + cm.stamp_tax_rate + cm.slippage_rate
+            # 佣金按资金量折算(含最低5元)，滑点/印花税按比例
+            turnover_cost = (
+                2 * cm.commission_ratio(turnover, p.capital) +
+                turnover * cm.stamp_tax_rate +
+                2 * turnover * cm.slippage_rate
             )
             held = new_held
         else:
@@ -133,15 +135,16 @@ def single_asset_strategy(price: pd.Series, kind: str,
         sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=exit_z).signals(df)
     pos = sig["position"].values
     asset_ret = price.pct_change().fillna(0.0).values
-    # 仓位切换时扣成本
+    # 仓位切换时扣成本；全额换手 turnover=1
+    cap = (params or StrategyParams()).capital
     daily = []
     prev = 0
     for i, (p, r) in enumerate(zip(pos, asset_ret)):
         cost = 0.0
         if p != prev and prev == 0:  # 买入：佣金+滑点
-            cost = cm.commission_rate + cm.slippage_rate
+            cost = cm.commission_ratio(1.0, cap) + cm.slippage_rate
         elif p != prev and prev == 1:  # 卖出：佣金+印花税+滑点
-            cost = cm.commission_rate + cm.stamp_tax_rate + cm.slippage_rate
+            cost = cm.commission_ratio(1.0, cap) + cm.stamp_tax_rate + cm.slippage_rate
         daily.append(float(p * r - cost * abs(p - prev)))
         prev = p
     return pd.Series(daily, index=price.index)

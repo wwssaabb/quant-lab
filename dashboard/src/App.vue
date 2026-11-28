@@ -4,6 +4,7 @@ import echarts from './echarts.js'
 import sampleData from './data.json'
 import universeData from './universe_data.json'
 import { STRATEGY_DOCS } from './strategy_docs.js'
+import { apiUrl } from './api.js'
 
 const DATASETS = {
   sample: { label: '样本池(5只)', data: sampleData },
@@ -27,10 +28,15 @@ const showParams = ref(false)
 const paramSpecs = ref({})
 const editableParams = ref({})
 const currentParamsLabel = ref('')
+// 顶部资金量与参数面板实时联动：面板改了立刻反映，无需等重算
+const effectiveCapital = computed(() => {
+  const v = editableParams.value?.capital
+  return Number(v) > 0 ? Number(v) : Number(meta.value?.capital || 100000)
+})
 
 async function loadParams() {
   try {
-    const r = await fetch('/api/params')
+    const r = await fetch(apiUrl('/params'))
     const j = await r.json()
     paramSpecs.value = j.specs || {}
     editableParams.value = { ...(j.defaults || {}) }
@@ -49,7 +55,7 @@ async function applyParams() {
   recomputing.value = true
   recomputeMsg.value = ''
   try {
-    const r = await fetch(`/api/recompute?${query}`)
+    const r = await fetch(apiUrl(`/recompute?${query}`))
     const j = await r.json()
     if (!r.ok) throw new Error(j.error || '重算失败')
     livePayload.value = j
@@ -77,7 +83,7 @@ async function loadPicks() {
   picksLoading.value = true
   picksMsg.value = ''
   try {
-    const r = await fetch(`/api/picks?topn=${picksTopn.value}`)
+    const r = await fetch(apiUrl(`/picks?topn=${picksTopn.value}`))
     const j = await r.json()
     if (!r.ok) throw new Error(j.error || '选股失败')
     picksData.value = j
@@ -91,7 +97,7 @@ async function loadPicks() {
 
 async function loadYears() {
   try {
-    const r = await fetch('/api/years')
+    const r = await fetch(apiUrl('/years'))
     if (!r.ok) throw new Error('api offline')
     const j = await r.json()
     availableYears.value = j.years
@@ -116,7 +122,7 @@ async function recompute() {
       start: startYear.value, end: endYear.value, scope: scope.value,
       params_json: JSON.stringify(editableParams.value),
     })
-    const r = await fetch(`/api/recompute?${q}`)
+    const r = await fetch(apiUrl(`/recompute?${q}`))
     const j = await r.json()
     if (!r.ok) throw new Error(j.error || '重算失败')
     livePayload.value = j
@@ -348,7 +354,7 @@ onMounted(() => {
     <section class="specbar reveal d2">
       <div class="spec-item"><span class="spec-k">标的池</span><span class="spec-v">{{ meta.universe }}</span></div>
       <div class="spec-item"><span class="spec-k">{{ meta.pool ? '样本池' : '标的数' }}</span><span class="spec-v tabular">{{ meta.pool ? meta.pool.join(' · ') : (meta.n_stocks + ' 只') }}</span></div>
-      <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ Number(meta.capital).toLocaleString() }}</span></div>
+      <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ effectiveCapital.toLocaleString() }}</span></div>
       <div class="spec-item"><span class="spec-k">佣金</span><span class="spec-v tabular">万{{ (meta.cost_model?.commission_rate * 10000).toFixed(1) }}/双边/最低¥{{ meta.cost_model?.commission_min }}</span></div>
       <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万{{ (meta.cost_model?.stamp_tax_rate * 10000).toFixed(0) }}/卖出</span></div>
       <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万{{ (meta.cost_model?.slippage_rate * 10000).toFixed(0) }}/含冲击</span></div>
@@ -366,18 +372,18 @@ onMounted(() => {
         <div v-if="Object.keys(paramSpecs).length === 0" class="dim">参数规格未加载（计算服务未启动）</div>
         <template v-else>
           <div class="param-grid">
-            <div v-for="(spec, key) in paramSpecs" :key="key" class="param-field">
+            <div v-for="(spec, key) in paramSpecs" :key="key" class="param-field" :title="spec.desc || ''">
               <template v-if="spec.type === 'bool'">
                 <label class="param-check">
                   <input type="checkbox" v-model="editableParams[key]" />
-                  <span>{{ spec.label }}</span>
+                  <span>{{ spec.label }}<i class="param-info">?</i></span>
                 </label>
-                <div class="param-hint">开启后在训练窗内按网格选最优参数；关闭则用下方固定参数</div>
+                <div class="param-hint">{{ spec.desc || '开启后在训练窗内按网格选最优参数；关闭则用下方固定参数' }}</div>
               </template>
               <template v-else>
                 <label class="param-label">
-                  <span>{{ spec.label }}</span>
-                  <b class="tabular">{{ editableParams[key] }}{{ spec.unit }}</b>
+                  <span>{{ spec.label }}<i class="param-info">?</i></span>
+                  <b class="tabular">{{ key === 'capital' ? Number(editableParams[key]).toLocaleString() : editableParams[key] }}{{ spec.unit }}</b>
                 </label>
                 <input type="range" v-model.number="editableParams[key]"
                   :min="spec.min" :max="spec.max" :step="spec.step" class="param-range" />
@@ -385,10 +391,10 @@ onMounted(() => {
             </div>
           </div>
           <div class="param-actions">
+            <button class="doc-tab" @click="loadParams" :disabled="recomputing">恢复默认</button>
             <button class="recalc-btn" @click="applyParams" :disabled="recomputing || !apiOnline">
               {{ recomputing ? '计算中…' : '应用参数并重算' }}
             </button>
-            <button class="doc-tab" @click="loadParams" :disabled="recomputing">恢复默认</button>
           </div>
           <div class="param-note">参数改变会触发三策略与滚动窗口全部重算；缓存按参数指纹隔离，不同参数互不污染。
             为控制过拟合，训练窗选参仍只在固定网格内进行；因子方向始终由训练窗 IC 决定。</div>

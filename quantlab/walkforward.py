@@ -81,9 +81,11 @@ def choose_factor_signs(features: dict, rets: pd.DataFrame, train_mask: np.ndarr
 
 def factor_oos_returns(rets: pd.DataFrame, features: dict, signs: dict,
                        test_mask: np.ndarray, topn: int = 50, rebal: int = 5,
-                       cost: CostModel | None = None) -> pd.Series:
+                       cost: CostModel | None = None,
+                       capital: float | None = None) -> pd.Series:
     """样本外年度：用训练窗确定的因子方向打分选股（不在样本外调方向）。"""
     cm = cost or CostModel()
+    capital = capital or StrategyParams().capital
     date_idx = rets.index
     active = [n for n, s in signs.items() if s != 0]
     if not active:
@@ -99,8 +101,8 @@ def factor_oos_returns(rets: pd.DataFrame, features: dict, signs: dict,
             s = score.iloc[pos].dropna()
             new_held = s.nlargest(topn).index.tolist() if len(s) >= topn else s.index.tolist()
             turnover = 1.0 if not held else len(set(new_held) - set(held)) / max(len(held), 1)
-            fee = turnover * (cm.commission_rate + cm.slippage_rate +
-                              cm.commission_rate + cm.stamp_tax_rate + cm.slippage_rate)
+            fee = 2 * cm.commission_ratio(turnover, capital) + turnover * (
+                cm.stamp_tax_rate + 2 * cm.slippage_rate)
             held = new_held
         else:
             fee = 0.0
@@ -134,10 +136,10 @@ def cta_param_select_and_oos(price: pd.Series, train_mask: np.ndarray, test_mask
         series = pos * price.pct_change().fillna(0)
         is_sharpe = _sharpe(series.iloc[np.where(train_mask)[0]])
         oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
-                                     pos.iloc[np.where(test_mask)[0]], cm)
+                                     pos.iloc[np.where(test_mask)[0]], cm, p.capital)
         return {"params": f"MA{fast}/{slow}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
     oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
-                                 series.shift(1).fillna(0).iloc[np.where(test_mask)[0]], cm)
+                                 series.shift(1).fillna(0).iloc[np.where(test_mask)[0]], cm, p.capital)
     return {"params": f"MA{fast}/{slow}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
 
 
@@ -166,21 +168,23 @@ def mr_param_select_and_oos(price: pd.Series, train_mask: np.ndarray, test_mask:
         series = pos_shift * price.pct_change().fillna(0)
         is_sharpe = _sharpe(series.iloc[np.where(train_mask)[0]])
     oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
-                                 pos_shift.iloc[np.where(test_mask)[0]], cm)
+                                 pos_shift.iloc[np.where(test_mask)[0]], cm, p.capital)
     return {"params": f"W{window}/Z{entry_z}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
 
 
-def _apply_position_cost(gross: pd.Series, pos: pd.Series, cm: CostModel) -> pd.Series:
+def _apply_position_cost(gross: pd.Series, pos: pd.Series, cm: CostModel,
+                         capital: float | None = None) -> pd.Series:
     """按仓位切换扣成本：0->1 买(佣金+滑点)，1->0 卖(佣金+印花税+滑点)。"""
+    capital = capital or StrategyParams().capital
     out = pd.Series(0.0, index=gross.index)
     prev = 0.0
     for i, (g, p) in enumerate(zip(gross.to_numpy(), pos.to_numpy())):
         p = 0.0 if not np.isfinite(p) else p
         fee = 0.0
         if p > prev + 0.5:
-            fee = cm.commission_rate + cm.slippage_rate
+            fee = cm.commission_ratio(1.0, capital) + cm.slippage_rate
         elif p < prev - 0.5:
-            fee = cm.commission_rate + cm.stamp_tax_rate + cm.slippage_rate
+            fee = cm.commission_ratio(1.0, capital) + cm.stamp_tax_rate + cm.slippage_rate
         out.iloc[i] = float(g) - fee * abs(p - prev)
         prev = p
     return out
@@ -203,7 +207,7 @@ def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dic
     p = params or StrategyParams()
     fs = choose_factor_signs(features, rets, tr_mask)
     fr = factor_oos_returns(rets, features, fs["signs"], te_mask,
-                            topn=p.topn, rebal=p.rebal)
+                            topn=p.topn, rebal=p.rebal, capital=p.capital)
     rec["factor"] = {
         "params": "+".join([n for n, s in fs["signs"].items() if s != 0]) or "无显著因子(空仓)",
         "is_sharpe": round(float(np.mean([abs(v) for v in fs["ics"].values()])), 3),
