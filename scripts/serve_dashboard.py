@@ -1,0 +1,179 @@
+"""看板服务：托管 Vue3 静态产物 + 提供按区间重算 API。
+
+启动: python scripts/serve_dashboard.py
+端点:
+  GET /api/years                       -> 可用年份与默认区间
+  GET /api/recompute?start=2018&end=2025&scope=universe -> 按区间重算三策略 + 滚动窗口
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+from flask import Flask, jsonify, request, send_from_directory
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from quantlab.walkforward import make_folds, walk_forward
+from quantlab.engine.costs import load_params
+from quantlab.engine.metrics import compute_metrics
+from quantlab.strategies.cta import CTAStrategy
+from quantlab.strategies.meanrev import MeanReversionStrategy
+from quantlab.risk.overfit import OverfitChecker
+from quantlab.risk.var_model import VarModel
+from quantlab.risk.gate import QualityGate, Element
+from scripts.run_universe_backtest import (
+    load_panel, compute_universe_returns, factor_topn_backtest,
+    single_asset_strategy, nav_from_returns,
+)
+
+PARAMS = load_params()
+DIST = ROOT / "dashboard" / "dist"
+app = Flask(__name__, static_folder=str(DIST), static_url_path="")
+
+# 面板缓存：避免每次请求重载 4983 个 parquet（约20秒）
+_PANEL_CACHE: dict[str, object] = {}
+_WF_CACHE: dict[tuple, dict] = {}
+
+
+def get_panel(scope: str):
+    if scope not in _PANEL_CACHE:
+        panel, sources = load_panel()
+        _PANEL_CACHE[scope] = (panel, sources)
+    return _PANEL_CACHE[scope]
+
+
+@app.route("/")
+def index():
+    return send_from_directory(str(DIST), "index.html")
+
+
+@app.route("/api/years")
+def api_years():
+    panel, _ = get_panel("universe")
+    years = sorted(set(panel.index.year))
+    return jsonify({
+        "years": years,
+        "default_start": PARAMS["backtest"]["start"][:4],
+        "default_end": PARAMS["backtest"]["end"][:4],
+        "n_stocks": panel.shape[1],
+    })
+
+
+@app.route("/api/recompute")
+def api_recompute():
+    t0 = time.time()
+    start = int(request.args.get("start", PARAMS["backtest"]["start"][:4]))
+    end = int(request.args.get("end", PARAMS["backtest"]["end"][:4]))
+    scope = request.args.get("scope", "universe")
+    if end - start < 4:
+        return jsonify({"error": "区间至少需要5年（3年训练+1年样本外+至少1折）"}), 400
+    if end - start > 12:
+        return jsonify({"error": "区间上限12年"}), 400
+
+    key = (start, end, scope)
+    if key in _WF_CACHE:
+        payload = _WF_CACHE[key]
+        payload["meta"]["cache_hit"] = True
+        return jsonify(payload)
+
+    panel, sources = get_panel(scope)
+    # 按整体区间切片
+    mask = (panel.index.year >= start) & (panel.index.year <= end)
+    sub = panel.loc[mask]
+    if len(sub) < 100:
+        return jsonify({"error": "区间内有效交易日不足"}), 400
+
+    # --- 全区间策略（用于净值对比图）---
+    equal_weight, rets = compute_universe_returns(sub)
+    price = nav_from_returns(equal_weight) * 10
+    strategies = {
+        "factor": factor_topn_backtest(rets),
+        "cta": single_asset_strategy(price, "cta"),
+        "meanrev": single_asset_strategy(price, "meanrev"),
+    }
+    checker, vm = OverfitChecker(), VarModel()
+    result_strategies = {}
+    risk_elements = []
+    for name, r in strategies.items():
+        nav = nav_from_returns(r)
+        m = compute_metrics(r, nav)
+        split = int(len(r) * 0.75)
+        oos = checker.oos_sharpe(r.iloc[:split], r.iloc[split:])
+        ds = checker.deflated_sharpe(r, n_trials=20)
+        result_strategies[name] = {
+            "nav_curve": [{"date": str(pd_date.date()), "nav": round(float(v), 6)}
+                          for pd_date, v in zip(sub.index, nav.values)],
+            "metrics": {k: round(float(v), 6) for k, v in m.items()
+                        if isinstance(v, (int, float))},
+            "oos": {k: round(float(v), 4) for k, v in oos.items()},
+            "deflated_sharpe": round(float(ds), 4),
+            "var": {k: round(float(v), 6) for k, v in vm.compute(r, 0.95).items()},
+        }
+        risk_elements.append({
+            "name": f"{name} 绩效",
+            "verdict": "WARN" if m["max_drawdown"] < -0.2 else "PASS",
+            "if_risk": (f"全区间最大回撤 {m['max_drawdown']:.2%}；简单切分样本外 Sharpe {oos['out_sample_sharpe']:.2f}；"
+                        f"Deflated Sharpe {ds:.2f}；请以滚动窗口 OOS 结果为准"),
+        })
+
+    # --- 滚动窗口（3年训练+1年样本外）---
+    years = list(range(start, end + 1))
+    folds = make_folds(years, 3, 1, 1)
+    wf = walk_forward(sub, folds)
+    risk_elements.append({
+        "name": "滚动窗口样本外",
+        "verdict": "PASS" if len(wf["folds"]) >= 1 else "WARN",
+        "if_risk": (f"已完成 {len(wf['folds'])} 折 3年训练+1年样本外逐年滚动；"
+                    "训练窗仅用于选参/定因子方向，样本外不回头调参"),
+    })
+    risk_elements.append({
+        "name": "幸存者偏差",
+        "verdict": "WARN",
+        "if_risk": "退市股行情缺失，回测偏乐观，需加入退市股复核后再评估实盘可行性",
+    })
+    src_counts: dict[str, int] = {}
+    for s in sources.values():
+        src_counts[s] = src_counts.get(s, 0) + 1
+    has_unadj = any("UNADJUSTED" in s for s in sources)
+    risk_elements.append({
+        "name": "数据源口径",
+        "verdict": "WARN" if has_unadj else "PASS",
+        "if_risk": "部分标的未复权，读数有偏差" if has_unadj else "东财前复权，仍须全市场容量验证",
+    })
+    gate = QualityGate().review([Element(**e) for e in risk_elements])
+
+    payload = {
+        "meta": {
+            "universe": "A股全市场" if scope == "universe" else "样本池",
+            "scope": scope,
+            "start": start, "end": end,
+            "date_start": str(sub.index.min().date()),
+            "date_end": str(sub.index.max().date()),
+            "n_stocks": sub.shape[1], "n_days": len(sub),
+            "source_dist": src_counts,
+            "data_quality": "REAL",
+            "adjust_status": "UNADJUSTED" if has_unadj else "QFQ",
+            "cost_model": PARAMS["costs"],
+            "capital": PARAMS["capital"]["initial"],
+            "no_leverage": True, "no_short": True,
+            "cache_hit": False,
+            "elapsed_sec": round(time.time() - t0, 1),
+        },
+        "strategies": result_strategies,
+        "walkforward": wf,
+        "risk_elements": risk_elements,
+        "quality_gate": gate,
+    }
+    _WF_CACHE[key] = payload
+    app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s")
+    return jsonify(payload)
+
+
+if __name__ == "__main__":
+    print(f"QuantLab 看板服务启动: http://127.0.0.1:4180  (静态目录 {DIST})")
+    app.run(host="127.0.0.1", port=4180, debug=False, threaded=True)

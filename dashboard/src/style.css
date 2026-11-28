@@ -139,6 +139,31 @@ main { max-width: 1440px; margin: 0 auto; padding: var(--sp-4) var(--sp-4) var(-
 .factor-readout span { color: var(--muted); font-size: 10px; }
 .factor-readout b { color: var(--accent); font-size: 13px; font-weight: 500; }
 
+/* 区间控制 */
+.range-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.range-label { color: var(--faint); font-size: 10px; letter-spacing: 0.08em; }
+.range-control select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+  padding: 5px 8px; font-size: 12px; border-radius: var(--radius); font-family: var(--font-display); cursor: pointer; }
+.range-control select:disabled { opacity: 0.5; cursor: not-allowed; }
+.range-arrow { color: var(--faint); }
+.recalc-btn { background: var(--accent-dim); color: var(--accent); border: 1px solid var(--accent);
+  padding: 5px 14px; font-size: 11px; cursor: pointer; border-radius: var(--radius); font-family: var(--font-body); }
+.recalc-btn:hover:not(:disabled) { background: var(--accent); color: var(--bg); }
+.recalc-btn:disabled { opacity: 0.55; cursor: wait; }
+.recalc-msg { color: var(--down); font-size: 10px; }
+
+/* 滚动窗口 */
+.wf-method { color: var(--muted); font-size: 11px; margin: 10px 0 var(--sp-3); line-height: 1.7; }
+.wf-grid { display: grid; grid-template-columns: 1fr 1.1fr; gap: var(--sp-4); }
+.wf-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.wf-table th { text-align: left; color: var(--faint); font-size: 10px; font-weight: 500;
+  padding: 6px 6px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+.wf-table td { padding: 6px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; }
+.wf-table td:first-child { color: var(--muted); }
+.wf-summary { display: flex; gap: var(--sp-3); flex-wrap: wrap; margin-top: 12px; color: var(--muted); font-size: 11px; }
+.wf-summary b { color: var(--text); font-weight: 500; }
+@media (max-width: 980px) { .wf-grid { grid-template-columns: 1fr; } }
+
 /* 策略实现详情 */
 .doc-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
 .doc-toggle { background: transparent; color: var(--accent); border: 1px solid var(--border-strong);

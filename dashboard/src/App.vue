@@ -11,18 +11,65 @@ const DATASETS = {
 }
 const scope = ref('universe')  // 默认展示全市场
 
+// ---- 区间选择与服务重算 ----
+const availableYears = ref([])
+const startYear = ref(2018)
+const endYear = ref(2025)
+const recomputing = ref(false)
+const recomputeMsg = ref('')
+const apiOnline = ref(false)
+
+// 滚动窗口数据（来自 /api/recompute），优先于静态 JSON
+const livePayload = ref(null)
+
+async function loadYears() {
+  try {
+    const r = await fetch('/api/years')
+    if (!r.ok) throw new Error('api offline')
+    const j = await r.json()
+    availableYears.value = j.years
+    startYear.value = Number(j.default_start)
+    endYear.value = Number(j.default_end)
+    apiOnline.value = true
+    // 服务在线时自动重算一次，让滚动窗口与区间数据开箱可见
+    await recompute()
+  } catch (e) {
+    apiOnline.value = false
+    recomputeMsg.value = '计算服务未启动，展示静态数据（区间选择不可用）'
+  }
+}
+
+async function recompute() {
+  if (!apiOnline.value) return
+  recomputing.value = true
+  recomputeMsg.value = ''
+  try {
+    const r = await fetch(`/api/recompute?start=${startYear.value}&end=${endYear.value}&scope=${scope.value}`)
+    const j = await r.json()
+    if (!r.ok) throw new Error(j.error || '重算失败')
+    livePayload.value = j
+    recomputeMsg.value = `已按 ${startYear.value}–${endYear.value} 重算：${j.walkforward.folds.length} 折滚动窗口，用时 ${j.meta.elapsed_sec}s`
+    setTimeout(() => { renderNav(); if (ddChart) renderDrawdown(); renderFactor(); renderWF() }, 0)
+  } catch (e) {
+    recomputeMsg.value = '重算失败：' + (e.message || '未知错误')
+  } finally {
+    recomputing.value = false
+  }
+}
+
 const STRAT_META = {
   cta: { label: 'CTA 趋势', color: '#f5a623', en: 'TREND / MOMENTUM' },
   meanrev: { label: '均值回归', color: '#5eb0ef', en: 'MEAN REVERSION' },
   factor: { label: '多因子选股', color: '#b692f6', en: 'MULTI-FACTOR' },
 }
 
-const data = computed(() => DATASETS[scope.value].data)
+const data = computed(() => livePayload.value || DATASETS[scope.value].data)
 const meta = computed(() => data.value.meta)
 const strategies = computed(() => data.value.strategies)
 const factorResearch = computed(() => data.value.factor_research || {})
 const qualityGate = computed(() => data.value.quality_gate)
 const riskElements = computed(() => data.value.risk_elements)
+const walkforward = computed(() => data.value.walkforward || null)
 
 const navChartEl = ref(null)
 const ddChartEl = ref(null)
@@ -104,6 +151,31 @@ function renderDrawdown() {
   return chart
 }
 
+const wfChartEl = ref(null)
+let wfChart = null
+
+function renderWF() {
+  const wf = walkforward.value
+  if (!wf || !wfChartEl.value) return
+  const chart = wfChart || echarts.init(wfChartEl.value)
+  wfChart = chart
+  const opt = baseChartOption()
+  const series = ['factor', 'cta', 'meanrev'].map(k => ({
+    name: STRAT_META[k].label,
+    type: 'line',
+    data: wf.stitched_oos[k].nav_curve.map(p => [p.date, p.nav]),
+    showSymbol: false,
+    lineStyle: { width: 1.8, color: STRAT_META[k].color, type: k === 'factor' ? 'solid' : 'dashed' },
+    itemStyle: { color: STRAT_META[k].color },
+  }))
+  opt.legend = { data: series.map(s => s.name), top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 }, itemWidth: 14, itemHeight: 3 }
+  opt.xAxis = { type: 'category', data: wf.stitched_oos.cta.nav_curve.map(p => p.date), boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
+  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => v.toFixed(2) } }
+  opt.series = series
+  chart.setOption(opt, true)
+  window.addEventListener('resize', () => chart.resize())
+}
+
 let ddChart = null
 let navChart = null
 let factorChart = null
@@ -151,6 +223,8 @@ onMounted(() => {
   renderNav()
   ddChart = renderDrawdown()
   renderFactor()
+  renderWF()
+  loadYears()
   document.querySelectorAll('.reveal').forEach((el, i) => {
     setTimeout(() => el.classList.add('in'), 60 * i + 100)
   })
@@ -170,6 +244,18 @@ onMounted(() => {
         <button v-for="(item, key) in DATASETS" :key="key"
           :class="['scope-btn', { active: scope === key }]"
           @click="scope = key; onScopeChange()">{{ item.label }}</button>
+      </div>
+      <div class="range-control tabular">
+        <span class="range-label">整体区间</span>
+        <select v-model.number="startYear" :disabled="recomputing || !apiOnline" aria-label="起始年份">
+          <option v-for="y in availableYears.length ? availableYears : [2018,2019,2020,2021,2022,2023,2024,2025]" :key="y" :value="y">{{ y }}</option>
+        </select>
+        <span class="range-arrow">→</span>
+        <select v-model.number="endYear" :disabled="recomputing || !apiOnline" aria-label="结束年份">
+          <option v-for="y in availableYears.length ? availableYears : [2018,2019,2020,2021,2022,2023,2024,2025]" :key="y" :value="y">{{ y }}</option>
+        </select>
+        <button class="recalc-btn" @click="recompute" :disabled="recomputing || !apiOnline">{{ recomputing ? '计算中…' : '重新计算' }}</button>
+        <span v-if="recomputeMsg" class="recalc-msg">{{ recomputeMsg }}</span>
       </div>
       <div class="top-meta tabular">
         <span class="live-dot"></span>
@@ -221,6 +307,38 @@ onMounted(() => {
     <section class="panel reveal d4">
       <div class="panel-head"><h2>策略净值对比</h2><span class="panel-sub">NORMALIZED NAV · 基准 1.00</span></div>
       <div ref="navChartEl" class="chart chart-lg"></div>
+    </section>
+
+    <!-- 滚动窗口 walk-forward -->
+    <section v-if="walkforward" class="panel reveal d4">
+      <div class="panel-head"><h2>滚动窗口检验</h2><span class="panel-sub">WALK-FORWARD · 3Y TRAIN → 1Y OOS · ROLL 1Y</span></div>
+      <div class="wf-method">{{ walkforward.method }}</div>
+      <div class="wf-grid">
+        <div class="wf-chart-wrap">
+          <div class="doc-subhead">样本外拼接净值 / STITCHED OOS NAV</div>
+          <div ref="wfChartEl" class="chart chart-sm"></div>
+        </div>
+        <div class="wf-table-wrap">
+          <div class="doc-subhead">各折明细 / FOLDS</div>
+          <table class="wf-table tabular">
+            <thead><tr><th>训练→测试</th><th>CTA参数</th><th>CTA OOS</th><th>因子 OOS</th><th>回归 OOS</th></tr></thead>
+            <tbody>
+              <tr v-for="(f, i) in walkforward.folds" :key="i">
+                <td>{{ f.train[0] }}–{{ f.train[2] }} → {{ f.test[0] }}</td>
+                <td>{{ f.cta.params }}</td>
+                <td :class="f.cta.oos_sharpe >= 0 ? 'up' : 'down'">{{ num(f.cta.oos_sharpe, 2) }}</td>
+                <td :class="f.factor.oos_sharpe >= 0 ? 'up' : 'down'">{{ num(f.factor.oos_sharpe, 2) }}</td>
+                <td :class="f.meanrev.oos_sharpe >= 0 ? 'up' : 'down'">{{ num(f.meanrev.oos_sharpe, 2) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="wf-summary tabular">
+            <span>拼接OOS年化: <b :class="walkforward.stitched_oos.cta.metrics.annual_return>=0?'up':'down'">{{ pct(walkforward.stitched_oos.cta.metrics.annual_return) }}</b>(CTA)</span>
+            <span>Sharpe: <b>{{ num(walkforward.stitched_oos.cta.metrics.sharpe, 2) }}</b></span>
+            <span>折数: <b>{{ walkforward.folds.length }}</b></span>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 策略实现详情 -->
