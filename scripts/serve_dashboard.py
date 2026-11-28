@@ -22,6 +22,7 @@ from quantlab.walkforward import make_folds, walk_forward
 from quantlab.result_cache import FoldCache, PayloadCache, data_fingerprint, CACHE_DIR
 from quantlab.picker import pick_all
 from quantlab.data_sample import build_sample_note
+from quantlab.strategy_params import StrategyParams, PARAM_SPECS
 from quantlab.engine.costs import load_params
 from quantlab.engine.metrics import compute_metrics
 from quantlab.strategies.cta import CTAStrategy
@@ -78,8 +79,20 @@ def api_recompute():
     if end - start > 12:
         return jsonify({"error": "区间上限12年"}), 400
 
-    # 第一层：整区间 payload 磁盘缓存（同区间秒回，重启服务仍命中）
-    cached = _PAYLOAD_CACHE.load(scope, start, end)
+    # 解析策略参数：query 里带 params_json 或平铺参数
+    raw_params = request.args.get("params_json")
+    if raw_params:
+        try:
+            user_params = json.loads(raw_params)
+        except Exception:
+            user_params = {}
+    else:
+        user_params = {k: request.args[k] for k in PARAM_SPECS if k in request.args}
+    params = StrategyParams.from_dict(user_params)
+    phash = params.hash()
+
+    # 第一层：整区间 payload 磁盘缓存（同区间 + 同参数秒回）
+    cached = _PAYLOAD_CACHE.load(scope, start, end, extra=phash)
     if cached is not None:
         cached["meta"]["cache_hit"] = "payload"
         return jsonify(cached)
@@ -95,9 +108,9 @@ def api_recompute():
     equal_weight, rets = compute_universe_returns(sub)
     price = nav_from_returns(equal_weight) * 10
     strategies = {
-        "factor": factor_topn_backtest(rets),
-        "cta": single_asset_strategy(price, "cta"),
-        "meanrev": single_asset_strategy(price, "meanrev"),
+        "factor": factor_topn_backtest(rets, params=params),
+        "cta": single_asset_strategy(price, "cta", params=params),
+        "meanrev": single_asset_strategy(price, "meanrev", params=params),
     }
     checker, vm = OverfitChecker(), VarModel()
     result_strategies = {}
@@ -130,7 +143,9 @@ def api_recompute():
     wf_before = (fold_cache.hits, fold_cache.misses)
     years = list(range(start, end + 1))
     folds = make_folds(years, 3, 1, 1)
-    wf = walk_forward(sub, folds, fold_cache=fold_cache, cache_ns=scope)
+    # cache_ns 纳入参数 hash：不同参数的同一 test 年不能复用缓存
+    wf = walk_forward(sub, folds, fold_cache=fold_cache,
+                      cache_ns=f"{scope}_{phash}", params=params)
     risk_elements.append({
         "name": "滚动窗口样本外",
         "verdict": "PASS" if len(wf["folds"]) >= 1 else "WARN",
@@ -167,6 +182,9 @@ def api_recompute():
             "cost_model": PARAMS["costs"],
             "capital": PARAMS["capital"]["initial"],
             "no_leverage": True, "no_short": True,
+            "strategy_params": params.to_dict(),
+            "strategy_params_hash": phash,
+            "strategy_params_label": params.label(),
             "cache_hit": "fold",  # 本次整区间未命中，但部分/全部折来自 fold 缓存
             "fold_cache_hits": fold_cache.hits - wf_before[0],
             "fold_cache_misses": fold_cache.misses - wf_before[1],
@@ -182,10 +200,21 @@ def api_recompute():
         "risk_elements": risk_elements,
         "quality_gate": gate,
     }
-    _PAYLOAD_CACHE.save(scope, start, end, payload)
-    app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s "
+    _PAYLOAD_CACHE.save(scope, start, end, payload, extra=phash)
+    app.logger.info(f"recompute {start}-{end} p={phash} in {payload['meta']['elapsed_sec']}s "
                     f"(fold hits={payload['meta']['fold_cache_hits']} misses={payload['meta']['fold_cache_misses']})")
     return jsonify(payload)
+
+
+@app.route("/api/params")
+def api_params():
+    """返回可调参数规格与默认值，供前端生成控件。"""
+    return jsonify({
+        "specs": PARAM_SPECS,
+        "defaults": StrategyParams().to_dict(),
+        "note": "auto_select=true 时 CTA/均值回归走训练窗网格选参，手动参数在固定模式下生效；"
+                "多因子窗口/TopN/调仓周期始终生效，因子方向始终由训练窗IC决定",
+    })
 
 
 @app.route("/api/sample")

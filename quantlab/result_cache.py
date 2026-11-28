@@ -29,6 +29,7 @@ def data_fingerprint() -> str:
         ROOT / "quantlab" / "walkforward.py",
         ROOT / "quantlab" / "picker.py",
         ROOT / "quantlab" / "data_sample.py",
+        ROOT / "quantlab" / "strategy_params.py",
         ROOT / "quantlab" / "engine" / "costs.py",
         ROOT / "scripts" / "serve_dashboard.py",
     ]
@@ -93,11 +94,12 @@ class PayloadCache:
         self.dir = PAYLOAD_DIR / self.fp
         self.dir.mkdir(parents=True, exist_ok=True)
 
-    def _path(self, scope: str, start: int, end: int) -> Path:
-        return self.dir / f"{scope}_{start}_{end}.json"
+    def _path(self, scope: str, start: int, end: int, extra: str = "") -> Path:
+        suffix = f"_{extra}" if extra else ""
+        return self.dir / f"{scope}_{start}_{end}{suffix}.json"
 
-    def load(self, scope: str, start: int, end: int):
-        p = self._path(scope, start, end)
+    def load(self, scope: str, start: int, end: int, extra: str = ""):
+        p = self._path(scope, start, end, extra)
         if not p.exists():
             return None
         try:
@@ -106,9 +108,9 @@ class PayloadCache:
         except Exception:
             return None
 
-    def save(self, scope: str, start: int, end: int, payload: dict):
+    def save(self, scope: str, start: int, end: int, payload: dict, extra: str = ""):
         try:
-            with open(self._path(scope, start, end), "w", encoding="utf-8") as f:
+            with open(self._path(scope, start, end, extra), "w", encoding="utf-8") as f:
                 json.dump(payload, f, ensure_ascii=False)
         except Exception:
             pass

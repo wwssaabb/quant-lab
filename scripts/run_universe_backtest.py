@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from quantlab.engine.costs import load_params
 from quantlab.engine.metrics import compute_metrics
+from quantlab.strategy_params import StrategyParams
 from quantlab.strategies.cta import CTAStrategy
 from quantlab.strategies.meanrev import MeanReversionStrategy
 from quantlab.risk.overfit import OverfitChecker
@@ -60,24 +61,22 @@ def compute_universe_returns(panel: pd.DataFrame) -> tuple[pd.Series, pd.Series]
     return equal_weight, rets
 
 
-def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50, rebal: int = 5) -> pd.Series:
+def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50, rebal: int = 5,
+                         params: StrategyParams | None = None) -> pd.Series:
     """横截面多因子 TopN 等权策略（每 rebal 日调仓）。
 
-    因子合成（A股实证：短期反转 + 低波动 + 中期动量，均用 t-1 及之前数据，无未来函数）：
-      - 短期反转：过去 20 日累计收益取负（A股短期反转效应强）
-      - 低波动：过去 60 日波动率取负（低波异象）
-      - 中期动量：过去 120 日累计收益（趋势延续）
-    三因子各自横截面标准化后等权合成，选综合得分 TopN 等权持有。
-    成本按双边佣金+印花税+滑点计（口径与 params.json 一致）。
+    因子窗口/TopN/调仓周期来自 params；均用 t-1 及之前数据，无未来函数。
     """
     cm = __import__("quantlab.engine.costs", fromlist=["CostModel"]).CostModel()
+    p = params or StrategyParams()
+    topn, rebal = p.topn, p.rebal
 
     def zscore_cross(df: pd.DataFrame) -> pd.DataFrame:
         return df.sub(df.mean(axis=1), axis=0).div(df.std(axis=1).replace(0, np.nan), axis=0)
 
-    reversal = -rets.rolling(20).sum().shift(1)       # 短期反转
-    lowvol = -rets.rolling(60).std().shift(1)         # 低波动
-    momentum = rets.rolling(120).sum().shift(1)       # 中期动量
+    reversal = -rets.rolling(p.factor_reversal).sum().shift(1)
+    lowvol = -rets.rolling(p.factor_lowvol).std().shift(1)
+    momentum = rets.rolling(p.factor_momentum).sum().shift(1)
     score = (zscore_cross(reversal) + zscore_cross(lowvol) + zscore_cross(momentum)) / 3
 
     dates = rets.index
@@ -114,14 +113,24 @@ def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50,
     return pd.Series(daily_r, index=dates)
 
 
-def single_asset_strategy(price: pd.Series, kind: str) -> pd.Series:
-    """在等权组合上跑择时策略，返回日收益（含成本）。"""
+def single_asset_strategy(price: pd.Series, kind: str,
+                          params: StrategyParams | None = None) -> pd.Series:
+    """在等权组合上跑择时策略，返回日收益（含成本）。
+
+    auto_select=False 时用用户固定参数；否则用默认参数（walk-forward 才做训练窗选参）。
+    """
     cm = __import__("quantlab.engine.costs", fromlist=["CostModel"]).CostModel()
+    p = params or StrategyParams()
     df = pd.DataFrame({"date": price.index, "close": price.values})
     if kind == "cta":
-        sig = CTAStrategy(fast=20, slow=60).signals(df)
+        fast = p.cta_fast if not p.auto_select else 20
+        slow = p.cta_slow if not p.auto_select else 60
+        sig = CTAStrategy(fast=fast, slow=slow).signals(df)
     else:
-        sig = MeanReversionStrategy(window=20, entry_z=-2.0, exit_z=0.0).signals(df)
+        window = p.mr_window if not p.auto_select else 20
+        entry_z = p.mr_entry_z if not p.auto_select else -2.0
+        exit_z = p.mr_exit_z if not p.auto_select else 0.0
+        sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=exit_z).signals(df)
     pos = sig["position"].values
     asset_ret = price.pct_change().fillna(0.0).values
     # 仓位切换时扣成本

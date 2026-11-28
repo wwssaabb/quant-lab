@@ -16,15 +16,17 @@ def test_docs_match_implemented_parameters():
     cta = (ROOT / "quantlab/strategies/cta.py").read_text(encoding="utf-8")
     mr = (ROOT / "quantlab/strategies/meanrev.py").read_text(encoding="utf-8")
     uni = (ROOT / "scripts/run_universe_backtest.py").read_text(encoding="utf-8")
-    # CTA 全市场用 fast=20 slow=60
-    assert "CTAStrategy(fast=20, slow=60)" in uni
+    # 默认参数来自 StrategyParams（已参数化），文档值须与默认值一致
+    from quantlab.strategy_params import StrategyParams
+    dp = StrategyParams()
+    assert (dp.cta_fast, dp.cta_slow) == (20, 60)
     assert "['快线 MA', '20 日']" in doc and "['慢线 MA', '60 日']" in doc
-    # 均值回归 window=20 entry=-2 exit=0
-    assert "MeanReversionStrategy(window=20, entry_z=-2.0, exit_z=0.0)" in uni
+    assert (dp.mr_window, dp.mr_entry_z, dp.mr_exit_z) == (20, -2.0, 0.0)
     assert "['入场阈值', 'Z ≤ −2σ']" in doc and "['离场阈值', 'Z ≥ 0σ']" in doc
-    # 多因子窗口与 TopN
-    assert "rolling(20).sum().shift(1)" in uni and "rolling(60).std().shift(1)" in uni and "rolling(120).sum().shift(1)" in uni
-    assert "lookback: int = 20, topn: int = 50, rebal: int = 5" in uni
+    # 多因子窗口与 TopN（参数化后从默认值校验）
+    assert (dp.factor_reversal, dp.factor_lowvol, dp.factor_momentum) == (20, 60, 120)
+    assert (dp.topn, dp.rebal) == (50, 5)
+    assert "p.factor_reversal" in uni and "p.topn" in uni and "p.rebal" in uni
     assert "['持仓数 TopN', '50 只']" in doc and "['调仓周期', '5 日']" in doc
 
 

@@ -22,6 +22,48 @@ const apiOnline = ref(false)
 // 滚动窗口数据（来自 /api/recompute），优先于静态 JSON
 const livePayload = ref(null)
 
+// ---- 策略参数动态调节 ----
+const showParams = ref(false)
+const paramSpecs = ref({})
+const editableParams = ref({})
+const currentParamsLabel = ref('')
+
+async function loadParams() {
+  try {
+    const r = await fetch('/api/params')
+    const j = await r.json()
+    paramSpecs.value = j.specs || {}
+    editableParams.value = { ...(j.defaults || {}) }
+    currentParamsLabel.value = '默认参数（训练窗自动选参）'
+  } catch (e) {
+    // 服务未启动时保持默认
+  }
+}
+
+async function applyParams() {
+  const query = new URLSearchParams({
+    start: startYear.value, end: endYear.value,
+    scope: scope.value,
+    params_json: JSON.stringify(editableParams.value),
+  })
+  recomputing.value = true
+  recomputeMsg.value = ''
+  try {
+    const r = await fetch(`/api/recompute?${query}`)
+    const j = await r.json()
+    if (!r.ok) throw new Error(j.error || '重算失败')
+    livePayload.value = j
+    currentParamsLabel.value = j.meta.strategy_params_label || '自定义参数'
+    recomputeMsg.value = `已按自定义参数重算：${j.walkforward.folds.length} 折，用时 ${j.meta.elapsed_sec}s`
+    await nextTick()
+    renderNav(); if (ddChart) renderDrawdown(); renderFactor(); renderWF()
+  } catch (e) {
+    recomputeMsg.value = '参数重算失败：' + (e.message || '未知错误')
+  } finally {
+    recomputing.value = false
+  }
+}
+
 // ---- 按策略选股 ----
 const showPicks = ref(false)
 const picksData = ref(null)
@@ -56,7 +98,8 @@ async function loadYears() {
     startYear.value = Number(j.default_start)
     endYear.value = Number(j.default_end)
     apiOnline.value = true
-    // 服务在线时自动重算一次，让滚动窗口与区间数据开箱可见
+    // 先加载参数规格，再自动重算，保证默认参数口径一致
+    await loadParams()
     await recompute()
   } catch (e) {
     apiOnline.value = false
@@ -69,7 +112,11 @@ async function recompute() {
   recomputing.value = true
   recomputeMsg.value = ''
   try {
-    const r = await fetch(`/api/recompute?start=${startYear.value}&end=${endYear.value}&scope=${scope.value}`)
+    const q = new URLSearchParams({
+      start: startYear.value, end: endYear.value, scope: scope.value,
+      params_json: JSON.stringify(editableParams.value),
+    })
+    const r = await fetch(`/api/recompute?${q}`)
     const j = await r.json()
     if (!r.ok) throw new Error(j.error || '重算失败')
     livePayload.value = j
@@ -306,6 +353,47 @@ onMounted(() => {
       <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万{{ (meta.cost_model?.stamp_tax_rate * 10000).toFixed(0) }}/卖出</span></div>
       <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万{{ (meta.cost_model?.slippage_rate * 10000).toFixed(0) }}/含冲击</span></div>
       <div class="spec-item"><span class="spec-k">杠杆/做空</span><span class="spec-v">{{ meta.no_leverage ? '禁用' : '允许' }} / {{ meta.no_short ? '禁用' : '允许' }}</span></div>
+    </section>
+
+    <!-- 策略参数动态调节 -->
+    <section class="panel">
+      <div class="panel-head param-head">
+        <h2>策略参数调节</h2>
+        <button class="doc-toggle" @click="showParams = !showParams">{{ showParams ? '收起 ▲' : '展开参数 ▼' }}</button>
+      </div>
+      <div class="param-current tabular">当前生效: <b>{{ currentParamsLabel || '默认参数' }}</b></div>
+      <div v-if="showParams" class="param-body">
+        <div v-if="Object.keys(paramSpecs).length === 0" class="dim">参数规格未加载（计算服务未启动）</div>
+        <template v-else>
+          <div class="param-grid">
+            <div v-for="(spec, key) in paramSpecs" :key="key" class="param-field">
+              <template v-if="spec.type === 'bool'">
+                <label class="param-check">
+                  <input type="checkbox" v-model="editableParams[key]" />
+                  <span>{{ spec.label }}</span>
+                </label>
+                <div class="param-hint">开启后在训练窗内按网格选最优参数；关闭则用下方固定参数</div>
+              </template>
+              <template v-else>
+                <label class="param-label">
+                  <span>{{ spec.label }}</span>
+                  <b class="tabular">{{ editableParams[key] }}{{ spec.unit }}</b>
+                </label>
+                <input type="range" v-model.number="editableParams[key]"
+                  :min="spec.min" :max="spec.max" :step="spec.step" class="param-range" />
+              </template>
+            </div>
+          </div>
+          <div class="param-actions">
+            <button class="recalc-btn" @click="applyParams" :disabled="recomputing || !apiOnline">
+              {{ recomputing ? '计算中…' : '应用参数并重算' }}
+            </button>
+            <button class="doc-tab" @click="loadParams" :disabled="recomputing">恢复默认</button>
+          </div>
+          <div class="param-note">参数改变会触发三策略与滚动窗口全部重算；缓存按参数指纹隔离，不同参数互不污染。
+            为控制过拟合，训练窗选参仍只在固定网格内进行；因子方向始终由训练窗 IC 决定。</div>
+        </template>
+      </div>
     </section>
 
     <!-- 研究数据样本说明 -->

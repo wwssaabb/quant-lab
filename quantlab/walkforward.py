@@ -15,6 +15,7 @@ from .engine.costs import CostModel
 from .engine.metrics import compute_metrics
 from .strategies.cta import CTAStrategy
 from .strategies.meanrev import MeanReversionStrategy
+from .strategy_params import StrategyParams
 
 # 参数网格（训练窗内选优，样本外固定使用）
 CTA_GRID = [(10, 30), (20, 60), (30, 90)]                 # (fast, slow)
@@ -46,13 +47,14 @@ def _sharpe(r: pd.Series) -> float:
     return float(r.mean() / r.std() * np.sqrt(252)) if len(r) > 5 and r.std() > 1e-12 else 0.0
 
 
-def build_factor_features(rets: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def build_factor_features(rets: pd.DataFrame, params: StrategyParams | None = None) -> dict[str, pd.DataFrame]:
     """在全区间收益上计算三因子（shift(1) 防未来函数），训练/样本外共用同一特征。"""
+    p = params or StrategyParams()
     def zcross(df):
         return df.sub(df.mean(axis=1), axis=0).div(df.std(axis=1).replace(0, np.nan), axis=0)
-    rev = -rets.rolling(FACTOR_WINDOW["reversal"]).sum().shift(1)
-    lv = -rets.rolling(FACTOR_WINDOW["lowvol"]).std().shift(1)
-    mom = rets.rolling(FACTOR_WINDOW["momentum"]).sum().shift(1)
+    rev = -rets.rolling(p.factor_reversal).sum().shift(1)
+    lv = -rets.rolling(p.factor_lowvol).std().shift(1)
+    mom = rets.rolling(p.factor_momentum).sum().shift(1)
     return {"reversal": zcross(rev), "lowvol": zcross(lv), "momentum": zcross(mom)}
 
 
@@ -109,41 +111,63 @@ def factor_oos_returns(rets: pd.DataFrame, features: dict, signs: dict,
 
 
 def cta_param_select_and_oos(price: pd.Series, train_mask: np.ndarray, test_mask: np.ndarray,
-                             cost: CostModel | None = None) -> dict:
-    """CTA：训练窗内按 Sharpe 选 (fast,slow)，样本外用该参数。"""
+                             cost: CostModel | None = None,
+                             params: StrategyParams | None = None) -> dict:
+    """CTA：auto_select=True 训练窗内按 Sharpe 选网格最优；否则用用户固定参数。"""
     cm = cost or CostModel()
-    best = None
-    for fast, slow in CTA_GRID:
+    p = params or StrategyParams()
+    if p.auto_select:
+        best = None
+        for fast, slow in CTA_GRID:
+            sig = CTAStrategy(fast=fast, slow=slow).signals(pd.DataFrame({"close": price}))
+            r = (sig["position"].shift(1).fillna(0) * price.pct_change().fillna(0))
+            s = _sharpe(r.iloc[np.where(train_mask)[0]])
+            if best is None or s > best["is_sharpe"]:
+                best = {"params": (fast, slow), "is_sharpe": s, "series": r}
+        fast, slow = best["params"]
+        is_sharpe = best["is_sharpe"]
+        series = best["series"]
+    else:
+        fast, slow = p.cta_fast, p.cta_slow
         sig = CTAStrategy(fast=fast, slow=slow).signals(pd.DataFrame({"close": price}))
-        r = (sig["position"].shift(1).fillna(0) * price.pct_change().fillna(0))
-        is_r = r.iloc[np.where(train_mask)[0]]
-        s = _sharpe(is_r)
-        if best is None or s > best["is_sharpe"]:
-            best = {"params": (fast, slow), "is_sharpe": s, "series": r}
-    fast, slow = best["params"]
-    oos_r = _apply_position_cost(best["series"].iloc[np.where(test_mask)[0]],
-                                 best["series"].shift(1).fillna(0).iloc[np.where(test_mask)[0]], cm)
-    return {"params": f"MA{fast}/{slow}", "is_sharpe": best["is_sharpe"], "oos_returns": oos_r}
+        pos = sig["position"].shift(1).fillna(0)
+        series = pos * price.pct_change().fillna(0)
+        is_sharpe = _sharpe(series.iloc[np.where(train_mask)[0]])
+        oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
+                                     pos.iloc[np.where(test_mask)[0]], cm)
+        return {"params": f"MA{fast}/{slow}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
+    oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
+                                 series.shift(1).fillna(0).iloc[np.where(test_mask)[0]], cm)
+    return {"params": f"MA{fast}/{slow}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
 
 
 def mr_param_select_and_oos(price: pd.Series, train_mask: np.ndarray, test_mask: np.ndarray,
-                            cost: CostModel | None = None) -> dict:
-    """均值回归：训练窗内按 Sharpe 选 (window, entry_z)，样本外用该参数。"""
+                            cost: CostModel | None = None,
+                            params: StrategyParams | None = None) -> dict:
+    """均值回归：auto_select=True 训练窗选网格最优；否则用用户固定参数。"""
     cm = cost or CostModel()
-    best = None
-    for window, entry_z in MR_GRID:
-        sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=0.0).signals(
+    p = params or StrategyParams()
+    if p.auto_select:
+        best = None
+        for window, entry_z in MR_GRID:
+            sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=0.0).signals(
+                pd.DataFrame({"close": price}))
+            r = sig["position"].shift(1).fillna(0) * price.pct_change().fillna(0)
+            s = _sharpe(r.iloc[np.where(train_mask)[0]])
+            if best is None or s > best["is_sharpe"]:
+                best = {"params": (window, entry_z), "is_sharpe": s, "series": r, "pos": sig["position"]}
+        window, entry_z = best["params"]
+        series, pos_shift, is_sharpe = best["series"], best["pos"].shift(1).fillna(0), best["is_sharpe"]
+    else:
+        window, entry_z = p.mr_window, p.mr_entry_z
+        sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=p.mr_exit_z).signals(
             pd.DataFrame({"close": price}))
-        r = sig["position"].shift(1).fillna(0) * price.pct_change().fillna(0)
-        is_r = r.iloc[np.where(train_mask)[0]]
-        s = _sharpe(is_r)
-        if best is None or s > best["is_sharpe"]:
-            best = {"params": (window, entry_z), "is_sharpe": s, "series": r, "pos": sig["position"]}
-    window, entry_z = best["params"]
-    pos_shift = best["pos"].shift(1).fillna(0)
-    oos_r = _apply_position_cost(best["series"].iloc[np.where(test_mask)[0]],
+        pos_shift = sig["position"].shift(1).fillna(0)
+        series = pos_shift * price.pct_change().fillna(0)
+        is_sharpe = _sharpe(series.iloc[np.where(train_mask)[0]])
+    oos_r = _apply_position_cost(series.iloc[np.where(test_mask)[0]],
                                  pos_shift.iloc[np.where(test_mask)[0]], cm)
-    return {"params": f"W{window}/Z{entry_z}", "is_sharpe": best["is_sharpe"], "oos_returns": oos_r}
+    return {"params": f"W{window}/Z{entry_z}", "is_sharpe": is_sharpe, "oos_returns": oos_r}
 
 
 def _apply_position_cost(gross: pd.Series, pos: pd.Series, cm: CostModel) -> pd.Series:
@@ -162,7 +186,8 @@ def _apply_position_cost(gross: pd.Series, pos: pd.Series, cm: CostModel) -> pd.
     return out
 
 
-def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dict) -> dict | None:
+def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dict,
+                 params: StrategyParams | None = None) -> dict | None:
     """计算单折：训练窗定参/定方向 -> 样本外检验。
 
     返回的 oos 序列带日期，可序列化缓存。单折只依赖 train 三年 + test 一年，
@@ -175,8 +200,10 @@ def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dic
         return None
     rec = {"train": fold["train"], "test": fold["test"], "oos": {}}
 
+    p = params or StrategyParams()
     fs = choose_factor_signs(features, rets, tr_mask)
-    fr = factor_oos_returns(rets, features, fs["signs"], te_mask)
+    fr = factor_oos_returns(rets, features, fs["signs"], te_mask,
+                            topn=p.topn, rebal=p.rebal)
     rec["factor"] = {
         "params": "+".join([n for n, s in fs["signs"].items() if s != 0]) or "无显著因子(空仓)",
         "is_sharpe": round(float(np.mean([abs(v) for v in fs["ics"].values()])), 3),
@@ -186,7 +213,7 @@ def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dic
     rec["oos"]["factor"] = {"dates": [str(pd.Timestamp(d).date()) for d in idx[te_mask]],
                              "returns": [round(float(v), 8) for v in fr.to_numpy()]}
 
-    ct = cta_param_select_and_oos(price, tr_mask, te_mask)
+    ct = cta_param_select_and_oos(price, tr_mask, te_mask, params=p)
     rec["cta"] = {
         "params": ct["params"], "is_sharpe": round(ct["is_sharpe"], 3),
         "oos_sharpe": round(_sharpe(ct["oos_returns"]), 3),
@@ -195,7 +222,7 @@ def compute_fold(rets: pd.DataFrame, price: pd.Series, features: dict, fold: dic
     rec["oos"]["cta"] = {"dates": [str(pd.Timestamp(d).date()) for d in idx[te_mask]],
                           "returns": [round(float(v), 8) for v in ct["oos_returns"].to_numpy()]}
 
-    mr = mr_param_select_and_oos(price, tr_mask, te_mask)
+    mr = mr_param_select_and_oos(price, tr_mask, te_mask, params=p)
     rec["meanrev"] = {
         "params": mr["params"], "is_sharpe": round(mr["is_sharpe"], 3),
         "oos_sharpe": round(_sharpe(mr["oos_returns"]), 3),
@@ -235,23 +262,26 @@ def assemble_walk_forward(fold_records: list[dict]) -> dict:
             "method": "3年训练窗选参/定因子方向 → 1年样本外检验，逐年滚动；样本外收益拼接成真实OOS曲线"}
 
 
-def walk_forward(panel: pd.DataFrame, folds: list[dict], fold_cache=None, cache_ns: str = "") -> dict:
+def walk_forward(panel: pd.DataFrame, folds: list[dict], fold_cache=None, cache_ns: str = "",
+                 params: StrategyParams | None = None) -> dict:
     """执行完整滚动窗口。
 
     fold_cache: 可选的可序列化缓存（dict），key = f"{cache_ns}:{test_year}"。
                 命中则跳过计算 —— 因为单折只依赖 test 年前3年训练窗，跨区间可复用。
     """
+    p = params or StrategyParams()
     rets = panel.pct_change().clip(-0.11, 0.11)
     eqw = rets.mean(axis=1).fillna(0.0)
     price = (1 + eqw).cumprod() * 10
-    features = build_factor_features(rets)
+    features = build_factor_features(rets, p)
 
     records = []
     for fold in folds:
+        # cache_ns 由调用方纳入参数 hash，这里只拼 test 年
         key = f"{cache_ns}:{fold['test'][0]}"
         rec = fold_cache.get(key) if fold_cache is not None else None
         if rec is None:
-            rec = compute_fold(rets, price, features, fold)
+            rec = compute_fold(rets, price, features, fold, params=p)
             if rec is not None and fold_cache is not None:
                 fold_cache[key] = rec
         if rec is not None:
