@@ -6,3 +6,6 @@ data_cache/*
 dashboard/node_modules/
 dashboard/dist/
 output/*.json
+
+output/*.log
+output/compute_cache/
