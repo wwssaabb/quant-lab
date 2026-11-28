@@ -25,10 +25,17 @@ python -m pip install -r requirements.txt
 # 2. 跑端到端回测，生成看板数据（数据源新浪源，失败自动降级东财，再失败用SYNTHETIC桩）
 python scripts/generate_dashboard_data.py
 
-# 3. 启动 Vue3 看板
-cd dashboard && npm install && npm run dev
-# 或构建静态产物：npm run build -> dist/
+# 3. 构建 Vue3 看板
+cd dashboard && npm install && npm run build
+
+# 4. 启动看板服务（托管静态产物 + 按区间重算 API，端口 4180）
+cd .. && python scripts/serve_dashboard.py
+# 打开 http://127.0.0.1:4180/
 ```
+
+> 必须用 `serve_dashboard.py` 启动（而非 `vite preview`），看板的区间选择与滚动窗口依赖 `/api/recompute`。
+> 顶部"整体区间"选起止年份后点"重新计算"，服务端会用缓存的 4983 只行情按该区间
+> 重新跑三策略 + 完整滚动窗口（3年训练+1年样本外逐年滚动），不是前端过滤。
 
 ## 三、测试
 
