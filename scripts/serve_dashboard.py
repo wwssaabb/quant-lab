@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from quantlab.walkforward import make_folds, walk_forward
 from quantlab.result_cache import FoldCache, PayloadCache, data_fingerprint, CACHE_DIR
+from quantlab.picker import pick_all
 from quantlab.engine.costs import load_params
 from quantlab.engine.metrics import compute_metrics
 from quantlab.strategies.cta import CTAStrategy
@@ -179,6 +180,28 @@ def api_recompute():
     app.logger.info(f"recompute {start}-{end} in {payload['meta']['elapsed_sec']}s "
                     f"(fold hits={payload['meta']['fold_cache_hits']} misses={payload['meta']['fold_cache_misses']})")
     return jsonify(payload)
+
+
+@app.route("/api/picks")
+def api_picks():
+    """按策略选股：最新截面信号清单 + 股票名称。仅研究用途。"""
+    topn = int(request.args.get("topn", 20))
+    topn = max(5, min(topn, 50))
+    panel, _ = get_panel("universe")
+    result = pick_all(panel, topn=topn)
+    # 附股票名称（新浪快照，失败则名称留空，不影响信号）
+    try:
+        import akshare as ak
+        names_df = ak.stock_zh_a_spot_sina()
+        name_map = dict(zip(names_df["代码"].astype(str).str[-6:], names_df["名称"].astype(str)))
+        for s in result["strategies"].values():
+            for p in s.get("picks", []):
+                p["name"] = name_map.get(p["symbol"], "")
+    except Exception:
+        for s in result["strategies"].values():
+            for p in s.get("picks", []):
+                p["name"] = ""
+    return jsonify(result)
 
 
 @app.route("/api/cache/stats")

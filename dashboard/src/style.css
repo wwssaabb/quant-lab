@@ -139,6 +139,25 @@ main { max-width: 1440px; margin: 0 auto; padding: var(--sp-4) var(--sp-4) var(-
 .factor-readout span { color: var(--muted); font-size: 10px; }
 .factor-readout b { color: var(--accent); font-size: 13px; font-weight: 500; }
 
+/* 按策略选股 */
+.picker-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.picker-controls { display: flex; align-items: center; gap: var(--sp-2); }
+.picker-controls label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+.picker-controls select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+  padding: 5px 8px; font-size: 12px; border-radius: var(--radius); font-family: var(--font-display); }
+.picker-compliance { color: var(--accent); font-size: 11px; margin: 12px 0; line-height: 1.6; }
+.picker-msg { color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+.picker-body { margin-top: var(--sp-2); }
+.picker-meta { display: flex; gap: var(--sp-4); flex-wrap: wrap; color: var(--muted); font-size: 11px; margin-bottom: 12px; }
+.picker-meta b { color: var(--text); font-weight: 500; }
+.picker-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.picker-table th { text-align: left; color: var(--faint); font-size: 10px; font-weight: 500;
+  padding: 7px 8px; border-bottom: 1px solid var(--border-strong); }
+.picker-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); color: var(--text); }
+.picker-table td.dim { color: var(--faint); }
+.accent-val { color: var(--accent) !important; }
+@media (max-width: 768px) { .picker-table { font-size: 10px; } .picker-controls { flex-wrap: wrap; } }
+
 /* 区间控制 */
 .range-control { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .range-label { color: var(--faint); font-size: 10px; letter-spacing: 0.08em; }

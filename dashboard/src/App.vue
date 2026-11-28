@@ -22,6 +22,31 @@ const apiOnline = ref(false)
 // 滚动窗口数据（来自 /api/recompute），优先于静态 JSON
 const livePayload = ref(null)
 
+// ---- 按策略选股 ----
+const showPicks = ref(false)
+const picksData = ref(null)
+const picksLoading = ref(false)
+const picksTopn = ref(20)
+const picksStrategy = ref('factor')
+const picksMsg = ref('')
+
+async function loadPicks() {
+  if (!apiOnline.value) return
+  picksLoading.value = true
+  picksMsg.value = ''
+  try {
+    const r = await fetch(`/api/picks?topn=${picksTopn.value}`)
+    const j = await r.json()
+    if (!r.ok) throw new Error(j.error || '选股失败')
+    picksData.value = j
+    picksMsg.value = `截面日期 ${j.as_of} · 标的池 ${j.universe_size} 只`
+  } catch (e) {
+    picksMsg.value = '选股失败：' + (e.message || '未知错误')
+  } finally {
+    picksLoading.value = false
+  }
+}
+
 async function loadYears() {
   try {
     const r = await fetch('/api/years')
@@ -428,6 +453,73 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
+    </section>
+
+    <!-- 按策略选股 -->
+    <section class="panel">
+      <div class="panel-head picker-head">
+        <h2>按策略选股</h2>
+        <div class="picker-controls">
+          <label>Top
+            <select v-model.number="picksTopn" :disabled="picksLoading || !apiOnline" aria-label="选股数量">
+              <option :value="10">10</option><option :value="20">20</option>
+              <option :value="30">30</option><option :value="50">50</option>
+            </select>
+          </label>
+          <button class="recalc-btn" @click="loadPicks" :disabled="picksLoading || !apiOnline">{{ picksLoading ? '计算中…' : '生成信号' }}</button>
+        </div>
+      </div>
+      <div class="picker-compliance">⚑ {{ picksData?.compliance || '仅为策略信号研究输出，不构成投资建议、不是买卖点、不承诺收益' }}</div>
+      <div v-if="picksMsg" class="picker-msg">{{ picksMsg }}</div>
+      <div v-if="picksData" class="picker-body">
+        <div class="doc-tabs">
+          <button v-for="(label, key) in { factor: '多因子选股', cta: 'CTA 趋势', meanrev: '均值回归' }" :key="key"
+            :class="['doc-tab', { active: picksStrategy === key }]"
+            @click="picksStrategy = key">{{ label }}</button>
+        </div>
+        <div v-if="picksData.strategies[picksStrategy]?.error" class="picker-msg">{{ picksData.strategies[picksStrategy].error }}</div>
+        <template v-else-if="picksData.strategies[picksStrategy]">
+          <div class="picker-meta tabular">
+            <span>规则: <b>{{ picksData.strategies[picksStrategy].params || (picksData.strategies[picksStrategy].active_factors?.join('+') || '训练窗定因子方向') }}</b></span>
+            <span v-if="picksData.strategies[picksStrategy].n_signals !== undefined">全市场信号数: <b>{{ picksData.strategies[picksStrategy].n_signals }}</b></span>
+            <span v-if="picksData.strategies[picksStrategy].ics">训练窗IC: <b>{{ JSON.stringify(picksData.strategies[picksStrategy].ics) }}</b></span>
+          </div>
+          <table class="picker-table tabular">
+            <thead><tr>
+              <th>#</th><th>代码</th><th>名称</th>
+              <th v-if="picksStrategy === 'factor'">综合得分</th>
+              <th v-if="picksStrategy === 'factor'">反转Z</th>
+              <th v-if="picksStrategy === 'factor'">低波Z</th>
+              <th v-if="picksStrategy === 'factor'">动量Z</th>
+              <th v-if="picksStrategy === 'cta'">60日动量</th>
+              <th v-if="picksStrategy === 'cta'">MA20/MA60</th>
+              <th v-if="picksStrategy === 'meanrev'">Z-Score</th>
+              <th v-if="picksStrategy === 'meanrev'">现价/MA20</th>
+            </tr></thead>
+            <tbody>
+              <tr v-for="(p, i) in picksData.strategies[picksStrategy].picks" :key="p.symbol">
+                <td class="dim">{{ String(i + 1).padStart(2, '0') }}</td>
+                <td>{{ p.symbol }}</td>
+                <td>{{ p.name || '—' }}</td>
+                <template v-if="picksStrategy === 'factor'">
+                  <td class="accent-val">{{ p.score }}</td><td>{{ p.reversal_z }}</td>
+                  <td>{{ p.lowvol_z }}</td><td>{{ p.momentum_z }}</td>
+                </template>
+                <template v-else-if="picksStrategy === 'cta'">
+                  <td class="accent-val">{{ pct(p.momentum_60d) }}</td>
+                  <td>{{ p.ma20 }} / {{ p.ma60 }}</td>
+                </template>
+                <template v-else>
+                  <td class="accent-val">{{ p.zscore }}</td>
+                  <td>{{ p.close }} / {{ p.ma20 }}</td>
+                </template>
+              </tr>
+            </tbody>
+          </table>
+          <div v-if="!picksData.strategies[picksStrategy].picks?.length" class="dim" style="padding:16px 0">该策略在当前截面无信号（空仓）</div>
+        </template>
+        <div v-else class="dim" style="padding:16px 0">点击"生成信号"查看最新截面的策略选股结果</div>
+      </div>
     </section>
 
     <!-- 页脚合规 -->

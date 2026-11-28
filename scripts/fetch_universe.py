@@ -32,11 +32,15 @@ MAX_RETRY = 3
 STATS_PATH = ROOT / "output" / "fetch_stats.json"
 
 
-def fetch_one(symbol: str) -> dict:
-    """单只股票：缓存命中则跳过；否则东财前复权，失败降级新浪未复权。"""
+def fetch_one(symbol: str, refresh: bool = False) -> dict:
+    """单只股票：缓存命中则跳过；refresh=True 强制重拉（前复权基准更新时需要）。
+
+    注意：前复权价格会随最新分红送转调整，扩展区间时若只追加新数据、保留旧历史价，
+    会在新旧交界处产生口径断裂。因此扩展区间必须整段重拉，保证全序列同一复权基准。
+    """
     loader = DataLoader(cache_dir=CACHE_DIR)
     cached = loader.load_cache(symbol)
-    if cached is not None and len(cached) > 0:
+    if cached is not None and len(cached) > 0 and not refresh:
         src = "/".join(sorted(cached["source"].unique().tolist()))
         return {"symbol": symbol, "status": "cached", "rows": len(cached), "source": src}
 
@@ -72,6 +76,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0, help="只拉前N只（验证用），0=全市场")
     ap.add_argument("--force-universe", action="store_true", help="强制刷新标的池")
+    ap.add_argument("--refresh", action="store_true", help="强制重拉全部（扩展区间/前复权基准更新时必须）")
     args = ap.parse_args()
 
     print("[1/3] 构建全市场标的池...")
@@ -80,17 +85,21 @@ def main():
         symbols = symbols[:args.limit]
     print(f"  标的数: {len(symbols)}")
 
-    # 统计已有缓存
+    # 统计已有缓存；refresh 模式下全部重拉（前复权基准需统一）
     loader = DataLoader(cache_dir=CACHE_DIR)
-    cached_n = sum(1 for s in symbols if loader.load_cache(s) is not None)
-    todo = [s for s in symbols if loader.load_cache(s) is None]
-    print(f"  已缓存: {cached_n}, 待拉取: {len(todo)}")
+    if args.refresh:
+        cached_n, todo = 0, list(symbols)
+        print(f"  refresh 模式：强制重拉全部 {len(todo)} 只（统一前复权基准）")
+    else:
+        cached_n = sum(1 for s in symbols if loader.load_cache(s) is not None)
+        todo = [s for s in symbols if loader.load_cache(s) is None]
+        print(f"  已缓存: {cached_n}, 待拉取: {len(todo)}")
 
     print(f"[2/3] 并发拉取（workers={MAX_WORKERS}）...")
     t0 = time.time()
     results = []
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
-        futs = {ex.submit(fetch_one, s): s for s in todo}
+        futs = {ex.submit(fetch_one, s, args.refresh): s for s in todo}
         for i, fut in enumerate(as_completed(futs), 1):
             r = fut.result()
             results.append(r)
