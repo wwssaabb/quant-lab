@@ -127,13 +127,13 @@ function baseChartOption() {
   return {
     backgroundColor: 'transparent',
     animationDuration: 700,
-    textStyle: { fontFamily: "'IBM Plex Mono', monospace", color: '#8b929e', fontSize: 11 },
-    grid: { left: 52, right: 18, top: 28, bottom: 30 },
+    textStyle: { fontFamily: "'IBM Plex Mono', monospace", color: '#8b929e', fontSize: 14 },
+    grid: { left: 62, right: 18, top: 28, bottom: 30 },
     tooltip: {
       trigger: 'axis',
       backgroundColor: '#1b1e23',
       borderColor: 'rgba(232,234,237,0.2)',
-      textStyle: { color: '#e8eaed', fontFamily: "'IBM Plex Mono', monospace", fontSize: 11 },
+      textStyle: { color: '#e8eaed', fontFamily: "'IBM Plex Mono', monospace", fontSize: 14 },
     },
   }
 }
@@ -144,10 +144,10 @@ function renderNav() {
   const opt = baseChartOption()
   opt.legend = {
     data: navCurves.value.map(s => s.name), top: 0, right: 10,
-    textStyle: { color: '#8b929e', fontSize: 11 }, itemWidth: 14, itemHeight: 3,
+    textStyle: { color: '#8b929e', fontSize: 14 }, itemWidth: 14, itemHeight: 3,
   }
-  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
-  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => v.toFixed(2) } }
+  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 13 } }
+  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 13, formatter: v => v.toFixed(2) } }
   opt.series = navCurves.value.map(s => ({
     name: s.name, type: 'line', data: s.data, showSymbol: false,
     lineStyle: { width: 1.8, color: s.color }, itemStyle: { color: s.color },
@@ -164,9 +164,9 @@ function renderDrawdown() {
   const dd = []
   let peak = -Infinity
   s.nav_curve.forEach(p => { peak = Math.max(peak, p.nav); dd.push([p.date, p.nav / peak - 1]) })
-  opt.legend = { data: ['回撤'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
-  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
-  opt.yAxis = { type: 'value', max: 0, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(0) + '%' } }
+  opt.legend = { data: ['回撤'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 14 } }
+  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 13 } }
+  opt.yAxis = { type: 'value', max: 0, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 13, formatter: v => (v * 100).toFixed(0) + '%' } }
   opt.series = [{
     name: '回撤', type: 'line', data: dd, showSymbol: false,
     lineStyle: { width: 1, color: '#ff4d4f' },
@@ -194,9 +194,9 @@ function renderWF() {
     lineStyle: { width: 1.8, color: STRAT_META[k].color, type: k === 'factor' ? 'solid' : 'dashed' },
     itemStyle: { color: STRAT_META[k].color },
   }))
-  opt.legend = { data: series.map(s => s.name), top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 }, itemWidth: 14, itemHeight: 3 }
-  opt.xAxis = { type: 'category', data: wf.stitched_oos.cta.nav_curve.map(p => p.date), boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
-  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => v.toFixed(2) } }
+  opt.legend = { data: series.map(s => s.name), top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 14 }, itemWidth: 14, itemHeight: 3 }
+  opt.xAxis = { type: 'category', data: wf.stitched_oos.cta.nav_curve.map(p => p.date), boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 13 } }
+  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 13, formatter: v => v.toFixed(2) } }
   opt.series = series
   chart.setOption(opt, true)
   window.addEventListener('resize', () => chart.resize())
@@ -223,24 +223,24 @@ function renderFactor() {
   if (layers.length > 0) {
     // 样本池模式：因子分层收益
     opt.xAxis = { type: 'category', data: layers.map((_, i) => `L${i + 1}`), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
-    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(1) + '%' } }
+    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 13, formatter: v => (v * 100).toFixed(1) + '%' } }
     opt.series = [{ type: 'bar', data: layers.map(v => ({ value: v, itemStyle: { color: v >= 0 ? '#ff4d4f' : '#2ecc71' } })), barWidth: '54%' }]
     opt.tooltip = { trigger: 'axis', ...opt.tooltip, formatter: p => `L${p[0].dataIndex + 1}: ${(p[0].value * 100).toFixed(2)}%` }
-    opt.legend = { data: ['分层收益'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
+    opt.legend = { data: ['分层收益'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 14 } }
   } else {
     // 全市场模式：三策略样本内外 Sharpe 对比
     const names = Object.keys(strategies.value)
     const ins = names.map(k => strategies.value[k].oos?.in_sample_sharpe ?? strategies.value[k].metrics.sharpe)
     const outs = names.map(k => strategies.value[k].oos?.out_sample_sharpe ?? strategies.value[k].metrics.sharpe)
     opt.xAxis = { type: 'category', data: names.map(k => STRAT_META[k].label), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
-    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
+    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 13 } }
     opt.series = [
       { name: '样本内 Sharpe', type: 'bar', data: ins.map(v => ({ value: Number(v.toFixed(3)), itemStyle: { color: '#5eb0ef' } })), barWidth: '28%' },
       { name: '样本外 Sharpe', type: 'bar', data: outs.map(v => ({ value: Number(v.toFixed(3)), itemStyle: { color: '#f5a623' } })), barWidth: '28%' },
     ]
-    opt.legend = { data: ['样本内 Sharpe', '样本外 Sharpe'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
+    opt.legend = { data: ['样本内 Sharpe', '样本外 Sharpe'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 14 } }
   }
-  opt.grid = { left: 52, right: 18, top: 28, bottom: 28 }
+  opt.grid = { left: 62, right: 18, top: 28, bottom: 28 }
   chart.setOption(opt, true)
   window.addEventListener('resize', () => chart.resize())
 }
