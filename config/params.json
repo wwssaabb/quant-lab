@@ -1,0 +1,52 @@
+{
+  "meta": {
+    "name": "quant-lab",
+    "version": "0.1.0",
+    "note": "口径锁定文件：开工前由用户确认，改动需走变更记录"
+  },
+  "capital": {
+    "initial": 100000.0,
+    "currency": "CNY",
+    "adjustable": true
+  },
+  "market": {
+    "universe": "A股全市场",
+    "exclude_st": true,
+    "exclude_delisted": true,
+    "exclude_suspended": true
+  },
+  "frequency": "daily",
+  "backtest": {
+    "start": "2018-01-01",
+    "end": "2025-12-31",
+    "note": "8年区间，覆盖2018熊市/2020-2021结构牛/2022-2024调整/2024-2025修复，含完整牛熊与风格切换",
+    "rolling": {
+      "train_years": 3,
+      "test_years": 1,
+      "step_years": 1,
+      "note": "3年样本内训练 -> 1年样本外测试，窗口逐年向前滚动"
+    }
+  },
+  "costs": {
+    "commission_rate": 0.00025,
+    "commission_min": 5.0,
+    "commission_both_sides": true,
+    "stamp_tax_rate": 0.0005,
+    "stamp_tax_sell_only": true,
+    "slippage_rate": 0.0002,
+    "impact_included_in_slippage": true,
+    "note": "佣金万2.5双边/最低5元每笔；印花税万5仅卖出；滑点万2，冲击成本并入滑点不单独建模"
+  },
+  "leverage": {
+    "allowed": false,
+    "max_ratio": 1.0
+  },
+  "short_selling": {
+    "allowed": false
+  },
+  "colors": {
+    "up": "red",
+    "down": "green",
+    "note": "红涨绿跌，中国习惯"
+  }
+}
