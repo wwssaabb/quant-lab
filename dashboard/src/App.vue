@@ -1,0 +1,221 @@
+<script setup>
+import { ref, onMounted, computed } from 'vue'
+import echarts from './echarts.js'
+import data from './data.json'
+
+const STRAT_META = {
+  cta: { label: 'CTA 趋势', color: '#f5a623', en: 'TREND / MOMENTUM' },
+  meanrev: { label: '均值回归', color: '#5eb0ef', en: 'MEAN REVERSION' },
+  factor: { label: '多因子选股', color: '#b692f6', en: 'MULTI-FACTOR' },
+}
+
+const meta = data.meta
+const strategies = data.strategies
+const factorResearch = data.factor_research
+const qualityGate = data.quality_gate
+const riskElements = data.risk_elements
+
+const navChartEl = ref(null)
+const ddChartEl = ref(null)
+const factorChartEl = ref(null)
+const activeStrategy = ref('cta')
+const now = new Date().toLocaleString('zh-CN', { hour12: false })
+
+const colors = computed(() => STRAT_META)
+const pct = (v) => (v == null || isNaN(v) ? '—' : (v * 100).toFixed(2) + '%')
+const num = (v, d = 3) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d))
+
+const navCurves = computed(() => Object.entries(strategies).map(([k, v]) => ({
+  name: STRAT_META[k].label,
+  color: STRAT_META[k].color,
+  data: v.nav_curve.map(p => [p.date, p.nav]),
+})))
+const dates = computed(() => strategies.cta.nav_curve.map(p => p.date))
+
+function baseChartOption() {
+  return {
+    backgroundColor: 'transparent',
+    animationDuration: 700,
+    textStyle: { fontFamily: "'IBM Plex Mono', monospace", color: '#8b929e', fontSize: 11 },
+    grid: { left: 52, right: 18, top: 28, bottom: 30 },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: '#1b1e23',
+      borderColor: 'rgba(232,234,237,0.2)',
+      textStyle: { color: '#e8eaed', fontFamily: "'IBM Plex Mono', monospace", fontSize: 11 },
+    },
+  }
+}
+
+function renderNav() {
+  const chart = echarts.init(navChartEl.value)
+  const opt = baseChartOption()
+  opt.legend = {
+    data: navCurves.value.map(s => s.name), top: 0, right: 10,
+    textStyle: { color: '#8b929e', fontSize: 11 }, itemWidth: 14, itemHeight: 3,
+  }
+  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
+  opt.yAxis = { type: 'value', scale: true, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => v.toFixed(2) } }
+  opt.series = navCurves.value.map(s => ({
+    name: s.name, type: 'line', data: s.data, showSymbol: false,
+    lineStyle: { width: 1.8, color: s.color }, itemStyle: { color: s.color },
+    smooth: 0.15,
+  }))
+  chart.setOption(opt)
+  window.addEventListener('resize', () => chart.resize())
+}
+
+function renderDrawdown() {
+  const chart = echarts.init(ddChartEl.value)
+  const opt = baseChartOption()
+  const s = strategies[activeStrategy.value]
+  const dd = []
+  let peak = -Infinity
+  s.nav_curve.forEach(p => { peak = Math.max(peak, p.nav); dd.push([p.date, p.nav / peak - 1]) })
+  opt.legend = { data: ['回撤'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
+  opt.xAxis = { type: 'category', data: dates.value, boundaryGap: false, axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
+  opt.yAxis = { type: 'value', max: 0, axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(0) + '%' } }
+  opt.series = [{
+    name: '回撤', type: 'line', data: dd, showSymbol: false,
+    lineStyle: { width: 1, color: '#ff4d4f' },
+    areaStyle: { color: 'rgba(255,77,79,0.18)' },
+  }]
+  chart.setOption(opt, true)
+  window.addEventListener('resize', () => chart.resize())
+  return chart
+}
+
+let ddChart = null
+function onStrategyChange() { if (ddChart) renderDrawdown() }
+
+function renderFactor() {
+  const chart = echarts.init(factorChartEl.value)
+  const opt = baseChartOption()
+  const layers = factorResearch.layer_returns || []
+  opt.xAxis = { type: 'category', data: layers.map((_, i) => `L${i + 1}`), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
+  opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(1) + '%' } }
+  opt.series = [{
+    type: 'bar', data: layers.map(v => ({ value: v, itemStyle: { color: v >= 0 ? '#ff4d4f' : '#2ecc71' } })),
+    barWidth: '54%',
+  }]
+  opt.grid = { left: 52, right: 18, top: 20, bottom: 28 }
+  opt.tooltip = { trigger: 'axis', ...opt.tooltip, formatter: p => `L${p[0].dataIndex + 1}: ${(p[0].value * 100).toFixed(2)}%` }
+  chart.setOption(opt)
+  window.addEventListener('resize', () => chart.resize())
+}
+
+onMounted(() => {
+  renderNav()
+  ddChart = renderDrawdown()
+  renderFactor()
+  document.querySelectorAll('.reveal').forEach((el, i) => {
+    setTimeout(() => el.classList.add('in'), 60 * i + 100)
+  })
+})
+</script>
+
+<template>
+  <main>
+    <!-- 顶栏 -->
+    <header class="topbar reveal d1">
+      <div class="brand">
+        <span class="brand-mark">◧</span>
+        <span class="brand-name">QUANT<span class="accent">LAB</span></span>
+        <span class="brand-sub">策略研究终端 / RESEARCH TERMINAL</span>
+      </div>
+      <div class="top-meta tabular">
+        <span class="live-dot"></span>
+        <span>{{ meta.date_start }} → {{ meta.date_end }}</span>
+        <span class="sep">|</span>
+        <span>数据: <b :class="meta.data_quality === 'REAL' ? 'up' : 'warn'">{{ meta.data_quality }}</b></span>
+        <span class="sep">|</span>
+        <span>{{ now }}</span>
+      </div>
+    </header>
+
+    <!-- 口径摘要条 -->
+    <section class="specbar reveal d2">
+      <div class="spec-item"><span class="spec-k">标的池</span><span class="spec-v">{{ meta.universe }}</span></div>
+      <div class="spec-item"><span class="spec-k">样本池</span><span class="spec-v tabular">{{ meta.pool.join(' · ') }}</span></div>
+      <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ meta.capital.toLocaleString() }}</span></div>
+      <div class="spec-item"><span class="spec-k">佣金</span><span class="spec-v tabular">万2.5/双边/最低¥5</span></div>
+      <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万5/卖出</span></div>
+      <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万2/含冲击</span></div>
+      <div class="spec-item"><span class="spec-k">杠杆/做空</span><span class="spec-v">禁用 / 禁用</span></div>
+    </section>
+
+    <!-- 质量门告警 -->
+    <div class="gate-banner reveal d2" :class="qualityGate.verdict === '不放行' ? 'gate-block' : 'gate-cond'">
+      <span class="gate-icon">⚑</span>
+      <div><b>质量门裁决：{{ qualityGate.verdict }}</b><span v-if="qualityGate.issues.length" class="gate-issues"> — {{ qualityGate.issues.join('；') }}</span></div>
+    </div>
+
+    <!-- 绩效指标卡 -->
+    <section class="cards reveal d3">
+      <div v-for="(s, key) in strategies" :key="key" class="card" :style="{ '--card-color': STRAT_META[key].color }">
+        <div class="card-top"><span class="card-en">{{ STRAT_META[key].en }}</span><span class="card-label">{{ STRAT_META[key].label }}</span></div>
+        <div class="card-hero tabular" :class="s.metrics.annual_return >= 0 ? 'up' : 'down'">{{ pct(s.metrics.annual_return) }}</div>
+        <div class="card-hero-cap">年化收益 / ANNUAL RETURN</div>
+        <div class="card-grid tabular">
+          <div><span>累计</span><b :class="s.metrics.total_return >= 0 ? 'up' : 'down'">{{ pct(s.metrics.total_return) }}</b></div>
+          <div><span>Sharpe</span><b>{{ num(s.metrics.sharpe) }}</b></div>
+          <div><span>最大回撤</span><b class="down">{{ pct(s.metrics.max_drawdown) }}</b></div>
+          <div><span>Calmar</span><b>{{ num(s.metrics.calmar) }}</b></div>
+          <div><span>年化波动</span><b>{{ pct(s.metrics.annual_vol) }}</b></div>
+          <div><span>交易笔数</span><b>{{ s.trade_count }}</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 净值对比图 -->
+    <section class="panel reveal d4">
+      <div class="panel-head"><h2>策略净值对比</h2><span class="panel-sub">NORMALIZED NAV · 基准 1.00</span></div>
+      <div ref="navChartEl" class="chart chart-lg"></div>
+    </section>
+
+    <!-- 回撤 + 因子分层 -->
+    <section class="panel-row reveal d4">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>回撤曲线</h2>
+          <div class="strat-tabs">
+            <button v-for="(m, key) in STRAT_META" :key="key"
+              :class="['tab', { active: activeStrategy === key }]"
+              @click="activeStrategy = key; onStrategyChange()">{{ m.label }}</button>
+          </div>
+        </div>
+        <div ref="ddChartEl" class="chart chart-sm"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>因子分层收益</h2><span class="panel-sub">QUINTILE SPREAD</span></div>
+        <div ref="factorChartEl" class="chart chart-sm"></div>
+        <div class="factor-readout tabular">
+          <div><span>IC</span><b>{{ num(factorResearch.ic) }}</b></div>
+          <div><span>ICIR</span><b>{{ num(factorResearch.icir) }}</b></div>
+          <div><span>IC(校正)</span><b>{{ num(factorResearch.ic_corrected?.momentum) }}</b></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 风险定级 -->
+    <section class="panel reveal d5">
+      <div class="panel-head"><h2>风险定级与契约</h2><span class="panel-sub">IF_RISK LEDGER</span></div>
+      <table class="ledger">
+        <thead><tr><th>要素</th><th>裁决</th><th>IF_RISK 具体动作</th></tr></thead>
+        <tbody>
+          <tr v-for="(e, i) in riskElements" :key="i">
+            <td>{{ e.name }}</td>
+            <td><span :class="['badge', e.verdict === 'PASS' ? 'badge-pass' : 'badge-warn']">{{ e.verdict }}</span></td>
+            <td class="dim">{{ e.if_risk }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 页脚合规 -->
+    <footer class="footer reveal d5">
+      <span>投资有风险，本内容仅供研究与教育，不构成投资建议。回测结果不等于实盘表现，历史业绩不代表未来。不荐股、不给买卖点与目标价、不承诺收益。</span>
+      <span class="tabular">QuantLab v0.1.0 · RESEARCH ONLY · 红涨绿跌</span>
+    </footer>
+  </main>
+</template>
