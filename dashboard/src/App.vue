@@ -1,7 +1,14 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import echarts from './echarts.js'
-import data from './data.json'
+import sampleData from './data.json'
+import universeData from './universe_data.json'
+
+const DATASETS = {
+  sample: { label: '样本池(5只)', data: sampleData },
+  universe: { label: '全市场(4945只)', data: universeData },
+}
+const scope = ref('universe')  // 默认展示全市场
 
 const STRAT_META = {
   cta: { label: 'CTA 趋势', color: '#f5a623', en: 'TREND / MOMENTUM' },
@@ -9,11 +16,12 @@ const STRAT_META = {
   factor: { label: '多因子选股', color: '#b692f6', en: 'MULTI-FACTOR' },
 }
 
-const meta = data.meta
-const strategies = data.strategies
-const factorResearch = data.factor_research
-const qualityGate = data.quality_gate
-const riskElements = data.risk_elements
+const data = computed(() => DATASETS[scope.value].data)
+const meta = computed(() => data.value.meta)
+const strategies = computed(() => data.value.strategies)
+const factorResearch = computed(() => data.value.factor_research || {})
+const qualityGate = computed(() => data.value.quality_gate)
+const riskElements = computed(() => data.value.risk_elements)
 
 const navChartEl = ref(null)
 const ddChartEl = ref(null)
@@ -25,12 +33,12 @@ const colors = computed(() => STRAT_META)
 const pct = (v) => (v == null || isNaN(v) ? '—' : (v * 100).toFixed(2) + '%')
 const num = (v, d = 3) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(d))
 
-const navCurves = computed(() => Object.entries(strategies).map(([k, v]) => ({
+const navCurves = computed(() => Object.entries(strategies.value).map(([k, v]) => ({
   name: STRAT_META[k].label,
   color: STRAT_META[k].color,
   data: v.nav_curve.map(p => [p.date, p.nav]),
 })))
-const dates = computed(() => strategies.cta.nav_curve.map(p => p.date))
+const dates = computed(() => strategies.value.cta.nav_curve.map(p => p.date))
 
 function baseChartOption() {
   return {
@@ -48,7 +56,8 @@ function baseChartOption() {
 }
 
 function renderNav() {
-  const chart = echarts.init(navChartEl.value)
+  const chart = navChart || echarts.init(navChartEl.value)
+  navChart = chart
   const opt = baseChartOption()
   opt.legend = {
     data: navCurves.value.map(s => s.name), top: 0, right: 10,
@@ -61,14 +70,14 @@ function renderNav() {
     lineStyle: { width: 1.8, color: s.color }, itemStyle: { color: s.color },
     smooth: 0.15,
   }))
-  chart.setOption(opt)
+  chart.setOption(opt, true)
   window.addEventListener('resize', () => chart.resize())
 }
 
 function renderDrawdown() {
-  const chart = echarts.init(ddChartEl.value)
+  const chart = ddChart || echarts.init(ddChartEl.value)
   const opt = baseChartOption()
-  const s = strategies[activeStrategy.value]
+  const s = strategies.value[activeStrategy.value]
   const dd = []
   let peak = -Infinity
   s.nav_curve.forEach(p => { peak = Math.max(peak, p.nav); dd.push([p.date, p.nav / peak - 1]) })
@@ -86,21 +95,45 @@ function renderDrawdown() {
 }
 
 let ddChart = null
+let navChart = null
+let factorChart = null
 function onStrategyChange() { if (ddChart) renderDrawdown() }
+function onScopeChange() {
+  // 切换数据集后重绘三张图：用 setOption(notMerge) 清空旧序列
+  setTimeout(() => {
+    if (navChart) renderNav()
+    if (ddChart) renderDrawdown()
+    if (factorChart) renderFactor()
+  }, 0)
+}
 
 function renderFactor() {
-  const chart = echarts.init(factorChartEl.value)
+  const chart = factorChart || echarts.init(factorChartEl.value)
+  factorChart = chart
   const opt = baseChartOption()
-  const layers = factorResearch.layer_returns || []
-  opt.xAxis = { type: 'category', data: layers.map((_, i) => `L${i + 1}`), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
-  opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(1) + '%' } }
-  opt.series = [{
-    type: 'bar', data: layers.map(v => ({ value: v, itemStyle: { color: v >= 0 ? '#ff4d4f' : '#2ecc71' } })),
-    barWidth: '54%',
-  }]
-  opt.grid = { left: 52, right: 18, top: 20, bottom: 28 }
-  opt.tooltip = { trigger: 'axis', ...opt.tooltip, formatter: p => `L${p[0].dataIndex + 1}: ${(p[0].value * 100).toFixed(2)}%` }
-  chart.setOption(opt)
+  const layers = factorResearch.value.layer_returns || []
+  if (layers.length > 0) {
+    // 样本池模式：因子分层收益
+    opt.xAxis = { type: 'category', data: layers.map((_, i) => `L${i + 1}`), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
+    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10, formatter: v => (v * 100).toFixed(1) + '%' } }
+    opt.series = [{ type: 'bar', data: layers.map(v => ({ value: v, itemStyle: { color: v >= 0 ? '#ff4d4f' : '#2ecc71' } })), barWidth: '54%' }]
+    opt.tooltip = { trigger: 'axis', ...opt.tooltip, formatter: p => `L${p[0].dataIndex + 1}: ${(p[0].value * 100).toFixed(2)}%` }
+    opt.legend = { data: ['分层收益'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
+  } else {
+    // 全市场模式：三策略样本内外 Sharpe 对比
+    const names = Object.keys(strategies.value)
+    const ins = names.map(k => strategies.value[k].oos?.in_sample_sharpe ?? strategies.value[k].metrics.sharpe)
+    const outs = names.map(k => strategies.value[k].oos?.out_sample_sharpe ?? strategies.value[k].metrics.sharpe)
+    opt.xAxis = { type: 'category', data: names.map(k => STRAT_META[k].label), axisLine: { lineStyle: { color: 'rgba(232,234,237,0.2)' } } }
+    opt.yAxis = { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: 'rgba(232,234,237,0.07)' } }, axisLabel: { color: '#5a616d', fontSize: 10 } }
+    opt.series = [
+      { name: '样本内 Sharpe', type: 'bar', data: ins.map(v => ({ value: Number(v.toFixed(3)), itemStyle: { color: '#5eb0ef' } })), barWidth: '28%' },
+      { name: '样本外 Sharpe', type: 'bar', data: outs.map(v => ({ value: Number(v.toFixed(3)), itemStyle: { color: '#f5a623' } })), barWidth: '28%' },
+    ]
+    opt.legend = { data: ['样本内 Sharpe', '样本外 Sharpe'], top: 0, right: 10, textStyle: { color: '#8b929e', fontSize: 11 } }
+  }
+  opt.grid = { left: 52, right: 18, top: 28, bottom: 28 }
+  chart.setOption(opt, true)
   window.addEventListener('resize', () => chart.resize())
 }
 
@@ -123,13 +156,18 @@ onMounted(() => {
         <span class="brand-name">QUANT<span class="accent">LAB</span></span>
         <span class="brand-sub">策略研究终端 / RESEARCH TERMINAL</span>
       </div>
+      <div class="scope-switch">
+        <button v-for="(item, key) in DATASETS" :key="key"
+          :class="['scope-btn', { active: scope === key }]"
+          @click="scope = key; onScopeChange()">{{ item.label }}</button>
+      </div>
       <div class="top-meta tabular">
         <span class="live-dot"></span>
         <span>{{ meta.date_start }} → {{ meta.date_end }}</span>
         <span class="sep">|</span>
         <span>数据: <b :class="meta.data_quality === 'REAL' ? 'up' : 'warn'">{{ meta.data_quality }}</b></span>
         <span class="sep">|</span>
-        <span>复权: <b :class="meta.adjust_status === 'QFQ' ? 'up' : 'warn'">{{ meta.adjust_status }}</b></span>
+        <span>复权: <b :class="meta.adjust_status === 'QFQ' || (meta.source_dist && Object.keys(meta.source_dist).every(k => k.includes('QFQ'))) ? 'up' : 'warn'">{{ meta.adjust_status || (meta.source_dist ? 'QFQ为主' : '—') }}</b></span>
         <span class="sep">|</span>
         <span>{{ now }}</span>
       </div>
@@ -138,8 +176,8 @@ onMounted(() => {
     <!-- 口径摘要条 -->
     <section class="specbar reveal d2">
       <div class="spec-item"><span class="spec-k">标的池</span><span class="spec-v">{{ meta.universe }}</span></div>
-      <div class="spec-item"><span class="spec-k">样本池</span><span class="spec-v tabular">{{ meta.pool.join(' · ') }}</span></div>
-      <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ meta.capital.toLocaleString() }}</span></div>
+      <div class="spec-item"><span class="spec-k">{{ meta.pool ? '样本池' : '标的数' }}</span><span class="spec-v tabular">{{ meta.pool ? meta.pool.join(' · ') : (meta.n_stocks + ' 只') }}</span></div>
+      <div class="spec-item"><span class="spec-k">初始资金</span><span class="spec-v tabular">¥{{ Number(meta.capital).toLocaleString() }}</span></div>
       <div class="spec-item"><span class="spec-k">佣金</span><span class="spec-v tabular">万2.5/双边/最低¥5</span></div>
       <div class="spec-item"><span class="spec-k">印花税</span><span class="spec-v tabular">万5/卖出</span></div>
       <div class="spec-item"><span class="spec-k">滑点</span><span class="spec-v tabular">万2/含冲击</span></div>
@@ -189,12 +227,16 @@ onMounted(() => {
         <div ref="ddChartEl" class="chart chart-sm"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>因子分层收益</h2><span class="panel-sub">QUINTILE SPREAD</span></div>
+        <div class="panel-head"><h2>{{ factorResearch.layer_returns?.length ? '因子分层收益' : '样本内外稳健性' }}</h2><span class="panel-sub">{{ factorResearch.layer_returns?.length ? 'QUINTILE SPREAD' : 'IN/OUT SAMPLE SHARPE' }}</span></div>
         <div ref="factorChartEl" class="chart chart-sm"></div>
-        <div class="factor-readout tabular">
+        <div v-if="factorResearch.layer_returns?.length" class="factor-readout tabular">
           <div><span>IC</span><b>{{ num(factorResearch.ic) }}</b></div>
           <div><span>ICIR</span><b>{{ num(factorResearch.icir) }}</b></div>
           <div><span>IC(校正)</span><b>{{ num(factorResearch.ic_corrected?.momentum) }}</b></div>
+        </div>
+        <div v-else class="factor-readout tabular">
+          <div><span>DSR(因子)</span><b>{{ num(strategies.factor?.deflated_sharpe) }}</b></div>
+          <div><span>DSR(CTA)</span><b>{{ num(strategies.cta?.deflated_sharpe) }}</b></div>
         </div>
       </div>
     </section>

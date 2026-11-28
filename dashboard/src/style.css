@@ -76,6 +76,11 @@ main { max-width: 1440px; margin: 0 auto; padding: var(--sp-4) var(--sp-4) var(-
 .brand-name { font-family: var(--font-display); font-size: var(--fs-h2); letter-spacing: -0.03em; }
 .brand-name .accent { color: var(--accent); }
 .brand-sub { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; margin-left: 6px; }
+.scope-switch { display: flex; gap: 2px; }
+.scope-btn { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+  padding: 5px 12px; font-size: 11px; cursor: pointer; font-family: var(--font-body); border-radius: var(--radius); }
+.scope-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.scope-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
 .top-meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-mono); }
 .top-meta .sep { color: var(--faint); }
 .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--down); display: inline-block; }

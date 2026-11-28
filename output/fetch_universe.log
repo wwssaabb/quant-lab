@@ -1,0 +1,128 @@
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000508 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000024 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000003 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000406 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000015 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000515 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000542 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000522 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000527 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000549 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000556 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000588 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000569 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000578 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000562 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000602 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000618 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000748 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000763 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000817 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000866 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+[1/3] 构建全市场标的池...
+  标的数: 5098
+  已缓存: 186, 待拉取: 4912
+[2/3] 并发拉取（workers=5）...
+  进度 200/4912  成功=179  失败=21  用时=0.6min  预计剩余=13.8min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000916 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz000956 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 400/4912  成功=366  失败=34  用时=1.0min  预计剩余=11.2min
+  进度 600/4912  成功=566  失败=34  用时=1.3min  预计剩余=9.3min
+  进度 800/4912  成功=766  失败=34  用时=1.5min  预计剩余=7.5min
+  进度 1000/4912  成功=966  失败=34  用时=1.6min  预计剩余=6.4min
+  进度 1200/4912  成功=1166  失败=34  用时=1.8min  预计剩余=5.5min
+  进度 1400/4912  成功=1366  失败=34  用时=1.9min  预计剩余=4.8min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sz300186 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 1600/4912  成功=1565  失败=35  用时=2.1min  预计剩余=4.3min
+  进度 1800/4912  成功=1765  失败=35  用时=2.2min  预计剩余=3.9min
+  进度 2000/4912  成功=1965  失败=35  用时=2.4min  预计剩余=3.5min
+  进度 2200/4912  成功=2165  失败=35  用时=2.5min  预计剩余=3.1min
+  进度 2400/4912  成功=2365  失败=35  用时=2.7min  预计剩余=2.8min
+  进度 2600/4912  成功=2563  失败=37  用时=2.9min  预计剩余=2.5min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600001 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600002 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600005 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 2800/4912  成功=2738  失败=62  用时=3.4min  预计剩余=2.5min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600102 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600205 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600253 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600263 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600296 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600357 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 3000/4912  成功=2932  失败=68  用时=3.6min  预计剩余=2.3min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600472 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600553 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600607 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600625 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600627 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600631 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600632 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 3200/4912  成功=3125  失败=75  用时=3.8min  预计剩余=2.1min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600786 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600832 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600840 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600842 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600849 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 3400/4912  成功=3320  失败=80  用时=4.1min  预计剩余=1.8min
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh600991 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+C:\Users\Administrator\.workbuddy\binaries\python\versions\3.13.12\Lib\site-packages\akshare\stock\quote\stock_zh_a_sina.py:227: UserWarning: 新浪财经没有 sh601299 的股本数据（通常是已退市的股票），outstanding_share 与 turnover 为空
+  warnings.warn(
+  进度 3600/4912  成功=3515  失败=85  用时=4.3min  预计剩余=1.6min
+  进度 3800/4912  成功=3715  失败=85  用时=4.4min  预计剩余=1.3min
+  进度 4000/4912  成功=3907  失败=93  用时=4.7min  预计剩余=1.1min
+  进度 4200/4912  成功=4106  失败=94  用时=4.9min  预计剩余=0.8min
+  进度 4400/4912  成功=4306  失败=94  用时=5.0min  预计剩余=0.6min
+  进度 4600/4912  成功=4506  失败=94  用时=5.1min  预计剩余=0.3min
+  进度 4800/4912  成功=4706  失败=94  用时=5.3min  预计剩余=0.1min
+  进度 4912/4912  成功=4797  失败=115  用时=5.7min  预计剩余=0.0min
+[3/3] 汇总统计...
+  状态: {'cached': 186, 'failed': 115, 'fetched': 4797}
+  数据源: {'cached': 186, 'EM_QFQ': 4797}
+  总耗时: 5.69min
+  统计已写入: F:\workspace\default-workspace\workbuddy-space\quant-lab\output\fetch_stats.json
