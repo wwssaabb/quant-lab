@@ -3,6 +3,7 @@ import { ref, onMounted, computed } from 'vue'
 import echarts from './echarts.js'
 import sampleData from './data.json'
 import universeData from './universe_data.json'
+import { STRATEGY_DOCS } from './strategy_docs.js'
 
 const DATASETS = {
   sample: { label: '样本池(5只)', data: sampleData },
@@ -27,6 +28,15 @@ const navChartEl = ref(null)
 const ddChartEl = ref(null)
 const factorChartEl = ref(null)
 const activeStrategy = ref('cta')
+const activeDoc = ref('factor')
+const showDocs = ref(false)  // 详情默认收起，避免首屏过长
+
+// 按当前数据范围取对应模式的步骤
+const docSteps = computed(() => {
+  const mode = scope.value === 'universe' ? 'universe' : 'sample'
+  return STRATEGY_DOCS[activeDoc.value].modes[mode]
+})
+const currentDoc = computed(() => STRATEGY_DOCS[activeDoc.value])
 const now = new Date().toLocaleString('zh-CN', { hour12: false })
 
 const colors = computed(() => STRAT_META)
@@ -211,6 +221,51 @@ onMounted(() => {
     <section class="panel reveal d4">
       <div class="panel-head"><h2>策略净值对比</h2><span class="panel-sub">NORMALIZED NAV · 基准 1.00</span></div>
       <div ref="navChartEl" class="chart chart-lg"></div>
+    </section>
+
+    <!-- 策略实现详情 -->
+    <section class="panel reveal d4">
+      <div class="panel-head doc-head">
+        <h2>策略实现详情</h2>
+        <button class="doc-toggle" @click="showDocs = !showDocs">{{ showDocs ? '收起 ▲' : '展开计算逻辑 ▼' }}</button>
+      </div>
+      <div v-if="showDocs" class="doc-body">
+        <div class="doc-tabs">
+          <button v-for="(doc, key) in STRATEGY_DOCS" :key="key"
+            :class="['doc-tab', { active: activeDoc === key }]"
+            @click="activeDoc = key">{{ doc.label }}</button>
+        </div>
+        <div class="doc-intro">
+          <span class="doc-en">{{ currentDoc.en }}</span>
+          <p class="doc-tagline">{{ currentDoc.tagline }}</p>
+          <span class="doc-universe-tabular tabular">{{ docSteps.universe }}</span>
+        </div>
+        <div class="doc-grid">
+          <div class="doc-steps">
+            <div class="doc-subhead">计算步骤 / COMPUTATION</div>
+            <div v-for="step in docSteps.steps" :key="step.n" class="doc-step">
+              <span class="step-num tabular">{{ String(step.n).padStart(2, '0') }}</span>
+              <div class="step-content">
+                <div class="step-title">{{ step.title }}</div>
+                <div class="step-body tabular">{{ step.body }}</div>
+              </div>
+            </div>
+          </div>
+          <div class="doc-side">
+            <div class="doc-subhead">关键参数 / PARAMETERS</div>
+            <table class="param-table">
+              <tbody>
+                <tr v-for="(val, key) in currentDoc.params" :key="key"><td>{{ key }}</td><td class="tabular">{{ val }}</td></tr>
+              </tbody>
+            </table>
+            <div class="doc-subhead" style="margin-top:18px">成本口径 / COST</div>
+            <div class="doc-note">{{ currentDoc.cost }}</div>
+            <div class="doc-subhead" style="margin-top:18px">防未来函数 / NO LOOKAHEAD</div>
+            <div class="doc-note">{{ currentDoc.nolookahead }}</div>
+          </div>
+        </div>
+      </div>
+      <div v-else class="doc-collapsed-hint">点击展开查看每个策略的计算公式、参数与成本口径</div>
     </section>
 
     <!-- 回撤 + 因子分层 -->
