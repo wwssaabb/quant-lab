@@ -43,3 +43,10 @@ def test_single_asset_strategy_cost():
     r = single_asset_strategy(price, "cta")
     assert len(r) == len(price)
     assert np.isfinite(r).all()
+
+
+def test_single_asset_strategy_no_same_day_signal():
+    """信号 t 日收盘生成、t+1 日才生效：首日不可能有仓位收益。"""
+    price = pd.Series(np.linspace(10, 12, 60), index=pd.bdate_range("2020-01-01", periods=60))
+    r = single_asset_strategy(price, "cta")
+    assert r.iloc[0] == 0.0

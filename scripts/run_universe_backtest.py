@@ -62,7 +62,8 @@ def compute_universe_returns(panel: pd.DataFrame) -> tuple[pd.Series, pd.Series]
 
 
 def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50, rebal: int = 5,
-                         params: StrategyParams | None = None) -> pd.Series:
+                         params: StrategyParams | None = None,
+                         with_positions: bool = False):
     """横截面多因子 TopN 等权策略（每 rebal 日调仓）。
 
     因子窗口/TopN/调仓周期来自 params；均用 t-1 及之前数据，无未来函数。
@@ -81,6 +82,7 @@ def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50,
 
     dates = rets.index
     daily_r = []
+    exposure = []  # 当日是否持仓（0/1），用于交易级期望收益
     held = []
     turnover_cost = 0.0
     for i, d in enumerate(dates):
@@ -108,18 +110,25 @@ def factor_topn_backtest(rets: pd.DataFrame, lookback: int = 20, topn: int = 50,
         if held:
             day_ret = rets.loc[d, held].mean()
             daily_r.append(float(day_ret) if np.isfinite(day_ret) else 0.0)
+            exposure.append(1.0)
         else:
             daily_r.append(0.0)
+            exposure.append(0.0)
         if i % rebal == 0 and held:
             daily_r[-1] -= turnover_cost
-    return pd.Series(daily_r, index=dates)
+    series = pd.Series(daily_r, index=dates)
+    if with_positions:
+        return series, pd.Series(exposure, index=dates)
+    return series
 
 
 def single_asset_strategy(price: pd.Series, kind: str,
-                          params: StrategyParams | None = None) -> pd.Series:
+                          params: StrategyParams | None = None,
+                          with_positions: bool = False):
     """在等权组合上跑择时策略，返回日收益（含成本）。
 
     auto_select=False 时用用户固定参数；否则用默认参数（walk-forward 才做训练窗选参）。
+    信号在收盘后生成，仓位整体 shift(1) 后在次日生效，与 walk-forward 口径一致。
     """
     cm = __import__("quantlab.engine.costs", fromlist=["CostModel"]).CostModel()
     p = params or StrategyParams()
@@ -133,7 +142,8 @@ def single_asset_strategy(price: pd.Series, kind: str,
         entry_z = p.mr_entry_z if not p.auto_select else -2.0
         exit_z = p.mr_exit_z if not p.auto_select else 0.0
         sig = MeanReversionStrategy(window=window, entry_z=entry_z, exit_z=exit_z).signals(df)
-    pos = sig["position"].values
+    # t 日收盘生成的信号只能在 t+1 日生效（防未来函数，与 walk-forward 一致）
+    pos = sig["position"].shift(1).fillna(0).values
     asset_ret = price.pct_change().fillna(0.0).values
     # 仓位切换时扣成本；全额换手 turnover=1
     cap = (params or StrategyParams()).capital
@@ -147,7 +157,10 @@ def single_asset_strategy(price: pd.Series, kind: str,
             cost = cm.commission_ratio(1.0, cap) + cm.stamp_tax_rate + cm.slippage_rate
         daily.append(float(p * r - cost * abs(p - prev)))
         prev = p
-    return pd.Series(daily, index=price.index)
+    series = pd.Series(daily, index=price.index)
+    if with_positions:
+        return series, pd.Series(pos, index=price.index)
+    return series
 
 
 def nav_from_returns(r: pd.Series) -> pd.Series:

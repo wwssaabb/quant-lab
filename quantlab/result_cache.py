@@ -32,6 +32,9 @@ def data_fingerprint() -> str:
         ROOT / "quantlab" / "strategy_params.py",
         ROOT / "quantlab" / "engine" / "costs.py",
         ROOT / "scripts" / "serve_dashboard.py",
+        # 策略核心函数（factor_topn_backtest / single_asset_strategy /
+        # compute_universe_returns）定义在此，逻辑变了必须让缓存失效
+        ROOT / "scripts" / "run_universe_backtest.py",
     ]
     code_hash = hashlib.sha256()
     for p in code_files:

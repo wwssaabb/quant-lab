@@ -4,10 +4,12 @@
 端点:
   GET /api/years                       -> 可用年份与默认区间
   GET /api/recompute?start=2018&end=2025&scope=universe -> 按区间重算三策略 + 滚动窗口
+  GET /api/stable -> 稳定盈利策略研究的五候选验收读数与质量门判定
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 import time
@@ -111,16 +113,17 @@ def api_recompute():
     equal_weight, rets = compute_universe_returns(sub)
     price = nav_from_returns(equal_weight) * 10
     strategies = {
-        "factor": factor_topn_backtest(rets, params=params),
-        "cta": single_asset_strategy(price, "cta", params=params),
-        "meanrev": single_asset_strategy(price, "meanrev", params=params),
+        "factor": factor_topn_backtest(rets, params=params, with_positions=True),
+        "cta": single_asset_strategy(price, "cta", params=params, with_positions=True),
+        "meanrev": single_asset_strategy(price, "meanrev", params=params, with_positions=True),
     }
     checker, vm = OverfitChecker(), VarModel()
     result_strategies = {}
     risk_elements = []
-    for name, r in strategies.items():
+    for name, (r, pos) in strategies.items():
         nav = nav_from_returns(r)
-        m = compute_metrics(r, nav)
+        # 接入交易级胜率/盈亏比/期望收益（positions 为当日持仓 0/1）
+        m = compute_metrics(r, nav, positions=pos)
         split = int(len(r) * 0.75)
         oos = checker.oos_sharpe(r.iloc[:split], r.iloc[split:])
         ds = checker.deflated_sharpe(r, n_trials=20)
@@ -128,7 +131,10 @@ def api_recompute():
             "nav_curve": [{"date": str(pd_date.date()), "nav": round(float(v), 6)}
                           for pd_date, v in zip(sub.index, nav.values)],
             "metrics": {k: round(float(v), 6) for k, v in m.items()
-                        if isinstance(v, (int, float))},
+                        if isinstance(v, (int, float)) and math.isfinite(v)},
+            "trade_count": int(m.get("n_trades", 0)),
+            # 多因子为连续持仓+周期调仓，没有离散 entry→exit，整段算 1 笔会虚增胜率/期望
+            "trade_metrics_applicable": name != "factor",
             "oos": {k: round(float(v), 4) for k, v in oos.items()},
             "deflated_sharpe": round(float(ds), 4),
             "var": {k: round(float(v), 6) for k, v in vm.compute(r, 0.95).items()},
@@ -188,7 +194,8 @@ def api_recompute():
             "strategy_params": params.to_dict(),
             "strategy_params_hash": phash,
             "strategy_params_label": params.label(),
-            "cache_hit": "fold",  # 本次整区间未命中，但部分/全部折来自 fold 缓存
+            # 只有真正复用了缓存才标记；首次冷算（0 折命中）不显示命中提示
+            "cache_hit": "fold" if (fold_cache.hits - wf_before[0]) > 0 else "",
             "fold_cache_hits": fold_cache.hits - wf_before[0],
             "fold_cache_misses": fold_cache.misses - wf_before[1],
             "elapsed_sec": round(time.time() - t0, 1),
@@ -218,6 +225,157 @@ def api_params():
         "note": "auto_select=true 时 CTA/均值回归走训练窗网格选参，手动参数在固定模式下生效；"
                 "多因子窗口/TopN/调仓周期始终生效，因子方向始终由训练窗IC决定",
     })
+
+
+# ---------- 稳定盈利策略研究：产物归一化与硬门槛判定 ----------
+STABLE_THRESHOLDS = {
+    "calmar": 0.8,
+    "sharpe": 0.8,
+    "max_drawdown": -0.2,
+    "expectancy": 0.0,
+    "expectancy_ci_low": 0.0,
+    "cost_x2_expectancy": 0.0,
+    "cost_x2_calmar": 0.5,
+    "positive_expectancy_ratio": 0.7,
+    "deflated_z": 1.645,
+    "oos_max_usage": 3,
+}
+
+STABLE_META = {
+    "A": {"name": "宏观过滤 ETF 趋势", "en": "MFT"},
+    "B": {"name": "跨资产动量轮动", "en": "XMR"},
+    "C": {"name": "宏观条件化多因子", "en": "RCF"},
+    "D": {"name": "训练窗优选轮动", "en": "TOR"},
+    "E": {"name": "现金增强波动目标轮动", "en": "CTVR"},
+}
+
+
+def _safe_num(value, digits: int = 4):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(v, digits) if math.isfinite(v) else None
+
+
+def _judge_stable(key: str, m: dict, rand: dict, cost: dict,
+                  sens: dict | None, oos_usage: int) -> tuple[str, list[str], dict]:
+    """按研究方案的硬门槛与过拟合四件套给出候选判定。"""
+    t = STABLE_THRESHOLDS
+
+    def val(k: str, default: float = 0.0) -> float:
+        v = m.get(k, default)
+        return float(v) if isinstance(v, (int, float)) and math.isfinite(v) else default
+
+    c2 = cost.get("x2.0", {})
+    checks = {
+        "oos": oos_usage <= t["oos_max_usage"],
+        "sensitivity": (None if not sens else
+                        float(sens.get("positive_expectancy_ratio", 0)) >= t["positive_expectancy_ratio"]),
+        "random": float(rand.get("deflated_z", 0)) >= t["deflated_z"],
+        "cost": (float(c2.get("expectancy", 0)) > 0 and
+                 float(c2.get("calmar", 0)) >= t["cost_x2_calmar"]),
+    }
+    reasons = []
+    if val("calmar") < t["calmar"]:
+        reasons.append(f"Calmar {val('calmar'):.3f} < {t['calmar']}")
+    if val("sharpe") < t["sharpe"]:
+        reasons.append(f"Sharpe {val('sharpe'):.3f} < {t['sharpe']}")
+    mdd = val("max_drawdown", -1.0)
+    if mdd < t["max_drawdown"]:
+        reasons.append(f"最大回撤 {mdd:.2%} 超过 20%")
+    if val("expectancy") <= 0 or val("expectancy_ci_low") <= 0:
+        reasons.append("期望收益或 95%CI 下界不为正")
+    if not checks["cost"]:
+        reasons.append("成本×2 后未同时满足 Expectancy>0 且 Calmar≥0.5")
+    if not checks["random"]:
+        reasons.append("随机路径对照不显著（Deflated z < 1.645）")
+    if checks["sensitivity"] is False:
+        reasons.append("参数邻域正期望比例 < 70%")
+    if not checks["oos"]:
+        reasons.append("样本外使用超过 3 次")
+
+    if not reasons and checks["sensitivity"] is not False:
+        verdict = "通过"
+    elif key in ("A", "B", "C"):
+        verdict = "淘汰"
+    elif oos_usage >= 3:
+        verdict = "存疑"
+    else:
+        verdict = "未达门槛"
+    return verdict, reasons, checks
+
+
+def _build_stable_candidate(key: str, m: dict, rand: dict, cost: dict,
+                            sens: dict | None, oos_usage: int) -> dict:
+    verdict, reasons, checks = _judge_stable(key, m, rand, cost, sens, oos_usage)
+    c2, c3 = cost.get("x2.0", {}), cost.get("x3.0", {})
+    return {
+        "key": key,
+        "name": STABLE_META[key]["name"],
+        "en": STABLE_META[key]["en"],
+        "calmar": _safe_num(m.get("calmar")),
+        "sharpe": _safe_num(m.get("sharpe")),
+        "annual_return": _safe_num(m.get("annual_return")),
+        "max_drawdown": _safe_num(m.get("max_drawdown")),
+        "expectancy": _safe_num(m.get("expectancy")),
+        "ci_low": _safe_num(m.get("expectancy_ci_low")),
+        "ci_high": _safe_num(m.get("expectancy_ci_high")),
+        "win_rate": _safe_num(m.get("win_rate")),
+        "profit_factor": _safe_num(m.get("profit_factor")),
+        "n_trades": int(m.get("n_trades", 0)),
+        "cost_x2": {"calmar": _safe_num(c2.get("calmar")),
+                    "expectancy": _safe_num(c2.get("expectancy"))},
+        "cost_x3": {"calmar": _safe_num(c3.get("calmar")),
+                    "expectancy": _safe_num(c3.get("expectancy"))},
+        "deflated_z": _safe_num(rand.get("deflated_z")),
+        "positive_expectancy_ratio": (_safe_num(sens.get("positive_expectancy_ratio"))
+                                      if sens else None),
+        "oos_usage": int(oos_usage),
+        "four_checks": checks,
+        "verdict": verdict,
+        "reasons": reasons,
+    }
+
+
+def _normalize_stable() -> dict:
+    base = ROOT / "output"
+    abc = json.loads((base / "stable_strategy_results.json").read_text(encoding="utf-8"))
+    d = json.loads((base / "stable_candidate_d.json").read_text(encoding="utf-8"))
+    e = json.loads((base / "stable_candidate_e.json").read_text(encoding="utf-8"))
+    candidates = []
+    for key in ("A", "B", "C"):
+        v = abc["results"][key]
+        candidates.append(_build_stable_candidate(
+            key, v["metrics"], v.get("random_check", {}),
+            v.get("cost_sensitivity", {}), v.get("sensitivity"), 1))
+    for key, obj in (("D", d), ("E", e)):
+        candidates.append(_build_stable_candidate(
+            key, obj["metrics"], obj.get("random_check", {}),
+            obj.get("cost_sensitivity", {}), None,
+            obj.get("meta", {}).get("oos_usage", 1)))
+    gaps_path = base / "macro_data_gaps.json"
+    gaps = (json.loads(gaps_path.read_text(encoding="utf-8")).get("gaps", [])
+            if gaps_path.exists() else [])
+    passed = [c["key"] for c in candidates if c["verdict"] == "通过"]
+    return {
+        "as_of": e.get("meta", {}).get("as_of", ""),
+        "thresholds": STABLE_THRESHOLDS,
+        "candidates": candidates,
+        "final_verdict": "放行" if passed else "不放行",
+        "passed_keys": passed,
+        "note": ("候选 E 的 Calmar/Sharpe/Expectancy 三项核心指标已达标，但随机路径对照不显著、"
+                 "参数邻域未做、样本外使用 4 次，质量门不放行；回测不等于实盘表现，不构成投资建议。"),
+        "gaps": gaps,
+    }
+
+
+@app.route("/api/stable")
+def api_stable():
+    try:
+        return jsonify(_normalize_stable())
+    except FileNotFoundError as exc:
+        return jsonify({"error": f"稳定策略研究产物缺失：{exc}"}), 404
 
 
 @app.route("/api/sample")

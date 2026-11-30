@@ -27,6 +27,7 @@ def build_sample_note(selected_n: int | None = None, selected_start: str | None 
     params = _load_json(ROOT / "config" / "params.json") or {}
     universe = _load_json(ROOT / "data_cache" / "universe.json") or {}
     stats = _load_json(ROOT / "output" / "fetch_stats.json") or {}
+    funnel = _load_json(ROOT / "output" / "universe_funnel.json") or {}
 
     market = params.get("market", {})
     bt = params.get("backtest", {})
@@ -67,6 +68,7 @@ def build_sample_note(selected_n: int | None = None, selected_start: str | None 
             "cleaned_count": u_count,
             "selected_count": selected_n if selected_n is not None else u_count,
             "clean_rules": rules,
+            "funnel": funnel or None,
         },
         "period": {
             "config_start": bt.get("start", ""),

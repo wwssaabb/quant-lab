@@ -1,7 +1,7 @@
 {
   "meta": {
     "universe": "A股全市场",
-    "n_stocks": 4945,
+    "n_stocks": 5019,
     "n_days": 1942,
     "date_start": "2018-01-02",
     "date_end": "2025-12-31",
@@ -23433,5 +23433,91 @@
     "verdict": "有条件交付",
     "issues": [],
     "n_elements": 5
+  },
+  "data_sample": {
+    "title": "研究数据样本说明",
+    "universe": {
+      "market": "A股全市场",
+      "candidate_count": 5098,
+      "cleaned_count": 5098,
+      "selected_count": 5019,
+      "clean_rules": [
+        "排除 ST/*ST",
+        "排除已退市标记",
+        "剔除停牌日",
+        "仅沪深主板/创业板/科创板（60/00/30/68），不含北交所"
+      ],
+      "funnel": {
+        "title": "标的池筛选漏斗",
+        "snapshot": {
+          "source": "EM",
+          "scanned_at": "2026-11-29 06:08:34",
+          "raw_total": 5931,
+          "excluded_st": 317,
+          "excluded_delisted_mark": 155,
+          "excluded_non_sh_sz_code": 366,
+          "kept_after_clean": 5098,
+          "kept_boards": {
+            "创业板 30": 1372,
+            "科创板 68": 608,
+            "沪主板 60": 1669,
+            "深主板 00": 1449
+          }
+        },
+        "pool": {
+          "count": 5098,
+          "boards": {
+            "深主板 00": 1449,
+            "创业板 30": 1372,
+            "沪主板 60": 1669,
+            "科创板 68": 608
+          }
+        },
+        "pipeline": {
+          "pool_count": 5098,
+          "fetch_failed": 49,
+          "fetch_ok": 5049,
+          "cache_files": 5049,
+          "dropped_short_history": 30,
+          "in_backtest": 5019
+        },
+        "note": "snapshot 为当前时点实时扫描（东财优先，限流时降级新浪），仅说明清洗规则筛除的规模与口径；pool 与 pipeline 为磁盘真实文件统计，回测实际使用建池清单 universe.json，两者时点/数据源不同，数字不完全相等属正常。"
+      }
+    },
+    "period": {
+      "config_start": "2018-01-01",
+      "config_end": "2026-11-29",
+      "selected_start": "2018-01-02",
+      "selected_end": "2025-12-31",
+      "frequency": "daily",
+      "rolling": {
+        "train_years": 3,
+        "test_years": 1,
+        "step_years": 1,
+        "note": "3年样本内训练 -> 1年样本外测试，窗口逐年向前滚动"
+      }
+    },
+    "data_source": {
+      "em_qfq_count": 4557,
+      "sina_unadjusted_count": 492,
+      "fetched_count": 4557,
+      "fallback_count": 492,
+      "failed_count": 49,
+      "adjust_note": "扩展区间时整段重拉，保证全序列同一前复权基准（前复权价随分红送转调整）"
+    },
+    "cost_assumption": {
+      "commission": "万2.5双边，最低¥5.0/笔",
+      "stamp_tax": "万5.0仅卖出",
+      "slippage": "万2.0，冲击成本并入",
+      "leverage": "禁用",
+      "short": "禁用"
+    },
+    "caveats": [
+      "49 只标的无数据（多为历史退市股），存在幸存者偏差，回测结果偏乐观",
+      "492 只降级新浪未复权源，分红送转会形成价格跳空，读数有偏差",
+      "样本为当前时点仍存续的标的，历史退市股缺失，未做退市股复核",
+      "未做容量与冲击成本实测，冲击成本并入滑点假设"
+    ],
+    "compliance": "数据样本说明仅供研究复核，不构成投资建议；回测结果不等于实盘表现"
   }
 }
